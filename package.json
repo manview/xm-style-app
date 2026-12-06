@@ -1,0 +1,18 @@
+{
+  "name": "xm-style-app",
+  "version": "1.0.0",
+  "description": "Mobile-first multi-asset trading terminal with SQLite backend and live WebSocket feeds",
+  "main": "server.mjs",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check server/db.mjs && node --check server/auth.mjs && node --check server/markets.mjs && node --check server/routes/trading.mjs && node --check server/routes/funds.mjs && node --check server/routes/modules.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "lightweight-charts": "^5.0.0",
+    "ws": "^8.18.0"
+  }
+}

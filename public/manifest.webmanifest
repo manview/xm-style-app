@@ -1,0 +1,16 @@
+{
+  "name": "XM — Multi-Asset Trading Terminal",
+  "short_name": "XM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/assets/logo/apple-touch.webp",
+      "sizes": "180x180",
+      "type": "image/webp"
+    }
+  ]
+}

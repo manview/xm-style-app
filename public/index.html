@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>XM 360 — Mobile Trading Terminal</title>
+  <link rel="icon" type="image/webp" href="/assets/logo/apple-touch.webp" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <!-- ==================== AUTH SCREEN ==================== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="/assets/logo/logo-white.svg" alt="XM" class="xm-logo-auth" />
+        <p class="auth-subtitle">XM 360 Multi-Asset Mobile Terminal</p>
+      </div>
+
+      <button id="btn-demo-auth" class="btn-demo" type="button">
+        <span class="demo-badge">INSTANT</span>
+        <span>1-Tap Demo Account ($10,000)</span>
+      </button>
+
+      <div class="auth-divider"><span>or continue with email</span></div>
+
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-mode="login" type="button">Login</button>
+        <button class="auth-tab" data-auth-mode="register" type="button">Register</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <div id="auth-name-group" class="form-group hidden">
+          <label for="auth-name">Full Name</label>
+          <input id="auth-name" type="text" placeholder="Alex Trader" autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" type="email" placeholder="trader@example.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <div id="auth-error" class="form-error hidden"></div>
+        <button id="auth-submit" class="btn-primary-full" type="submit">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <main class="app-main">
+      <!-- 1. HOME TAB -->
+      <section id="view-home" class="view active">
+        <header class="page-topbar">
+          <h1 class="page-title">Home</h1>
+          <div class="topbar-actions">
+            <button class="icon-circle-btn js-open-notifs" type="button" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span class="notif-dot"></span>
+            </button>
+            <button class="icon-circle-btn js-open-wallet" type="button" aria-label="Wallet">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                <path d="M16 13h4v2h-4z" />
+              </svg>
+            </button>
+            <button class="icon-circle-btn js-open-profile" type="button" aria-label="Profile">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Gradient Hero Account Card -->
+        <div id="hero-account-card" class="hero-account-card">
+          <div id="hero-skeleton" class="hero-skeleton hidden" aria-hidden="true">
+            <div class="hero-top-row">
+              <span class="skeleton-pill" style="width:148px;height:30px;"></span>
+              <span class="skeleton-pill" style="width:32px;height:32px;border-radius:50%;"></span>
+            </div>
+            <div class="hero-badges-row">
+              <span class="skeleton-pill" style="width:54px;height:22px;"></span>
+              <span class="skeleton-pill" style="width:76px;height:22px;"></span>
+            </div>
+            <div class="hero-balance-row">
+              <span class="skeleton-pill" style="width:190px;height:38px;border-radius:12px;"></span>
+            </div>
+            <div class="hero-equity-row">
+              <span class="skeleton-pill" style="width:210px;height:24px;"></span>
+            </div>
+            <div class="hero-cta-row">
+              <span class="skeleton-pill" style="width:100%;height:42px;"></span>
+              <span class="skeleton-pill" style="width:100%;height:42px;"></span>
+            </div>
+          </div>
+
+          <div id="hero-live-content">
+            <div class="hero-top-row">
+              <button id="hero-account-switch" class="hero-acct-pill" type="button">
+                <img src="/assets/flags/US.svg" alt="US" class="hero-flag-img" />
+                <span id="hero-acct-label">Bonus #382211100</span>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <button id="hero-plus-btn" class="hero-plus-btn js-open-wallet" type="button" aria-label="Add Funds">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="hero-badges-row">
+              <span id="hero-mode-badge" class="hero-outline-badge">Demo</span>
+              <span class="hero-outline-badge">MT5 Bonus</span>
+              <span id="ws-status-dot" class="ws-dot" title="Live Feed"></span>
+            </div>
+
+            <div class="hero-balance-row">
+              <span id="home-balance" class="hero-balance num">$10,000.00</span>
+              <button id="btn-toggle-balance" class="hero-eye-btn" type="button" aria-label="Hide or show balance">
+                <svg id="eye-icon-open" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg id="eye-icon-closed" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94" />
+                  <path d="M1 1l22 22" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="hero-equity-row">
+              <span id="home-equity-pill" class="hero-equity-pill num">Equity $10,000.00 • PnL +$0.00</span>
+            </div>
+
+            <div class="hero-cta-row">
+              <button id="home-btn-manage" class="hero-white-pill" type="button">Manage</button>
+              <button id="home-btn-deposit" class="hero-white-pill" type="button">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <polyline points="5 12 12 5 19 12" />
+                </svg>
+                <span>Deposit</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Circular Quick Actions -->
+        <div class="quick-actions-grid">
+          <button class="quick-action-item" data-more-jump="rewards:bonuses" type="button">
+            <span class="quick-circle">
+              <img src="/assets/nav-tile-icons/gift.svg" alt="" class="quick-icon-img" />
+            </span>
+            <span class="quick-label">Bonuses</span>
+          </button>
+          <button class="quick-action-item" data-more-jump="popular:social" type="button">
+            <span class="quick-circle">
+              <img src="/assets/nav-tile-icons/copy-trading.svg" alt="" class="quick-icon-img" />
+            </span>
+            <span class="quick-label">Copy Trading</span>
+          </button>
+          <button class="quick-action-item" data-more-jump="popular:competitions" type="button">
+            <span class="quick-circle">
+              <img src="/assets/nav-tile-icons/competitions.svg" alt="" class="quick-icon-img" />
+            </span>
+            <span class="quick-label">Competitions</span>
+          </button>
+          <button class="quick-action-item" data-more-jump="rewards:club" type="button">
+            <span class="quick-circle">
+              <img src="/assets/nav-tile-icons/diamond.svg" alt="" class="quick-icon-img" />
+            </span>
+            <span class="quick-label">XM Traders</span>
+          </button>
+        </div>
+
+        <!-- Promo Carousel -->
+        <div class="promo-carousel">
+          <div class="promo-card promo-purple" data-more-jump="popular:competitions">
+            <div class="promo-tag">XM COMPETITIONS</div>
+            <h3>XM Competitions</h3>
+            <p>100 winners each week. $25,000 guaranteed prize pool.</p>
+          </div>
+          <div class="promo-card promo-red js-open-wallet">
+            <div class="promo-tag">DEPOSIT BONUS</div>
+            <h3>Get a 50%</h3>
+            <p>Bonus up to $500 on your next deposit. Trade with extra margin.</p>
+          </div>
+        </div>
+
+        <!-- Portfolio Preview -->
+        <div class="section-link-row">
+          <button id="home-portfolio-link" class="section-link-btn" type="button">
+            <span>Portfolio</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+        <div id="home-portfolio-preview" class="home-portfolio-preview"></div>
+
+        <!-- XM Traders Club -->
+        <div class="section-link-row home-section-gap">
+          <button id="home-club-link" class="section-link-btn" data-more-jump="rewards:club" type="button">
+            <span>XM Traders Club</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+        <div class="traders-club-card" data-more-jump="rewards:club">
+          <div class="club-balance-row">
+            <div class="club-coin-badge">
+              <img src="/assets/loyalty-program/icons/xmc-coin.webp" alt="XMC" class="club-coin-img" />
+            </div>
+            <div class="club-balance-meta">
+              <span class="club-muted-label">Balance</span>
+              <strong class="club-balance-val num">4.38 XMC</strong>
+            </div>
+          </div>
+
+          <div class="club-status-row">
+            <div class="club-status-text">
+              <span class="club-muted-label">Your Status in XM Traders Club</span>
+              <strong class="club-tier-name">Bronze</strong>
+            </div>
+            <img src="/assets/loyalty-program/icons/bronze-status.webp" alt="Bronze Status" class="club-status-badge-img" />
+          </div>
+
+          <div class="club-progress-block">
+            <div class="club-progress-track-row">
+              <img src="/assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="club-tier-icon" />
+              <div class="club-progress-bar">
+                <div class="club-progress-fill" style="width: 4%;"></div>
+              </div>
+            </div>
+            <div class="club-volume-row">
+              <span>Current Trading Volume <strong class="num">$0</strong></span>
+              <span class="club-vol-arrow">→</span>
+              <span>Target Trading Volume <strong class="num">$1,000,000</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Movers -->
+        <div class="section-link-row home-section-gap">
+          <h2 class="home-section-heading">Top Movers</h2>
+        </div>
+        <div id="top-movers-pills" class="filter-pills-row">
+          <button class="pill-white active" data-mover-tab="gainers" type="button">Top Gainers</button>
+          <button class="pill-white" data-mover-tab="losers" type="button">Top Losers</button>
+        </div>
+        <div id="home-top-movers-grid" class="top-movers-grid"></div>
+
+        <!-- Top Stories -->
+        <div class="section-link-row home-section-gap">
+          <h2 class="home-section-heading">Top Stories</h2>
+          <button id="home-news-see-all" class="link-btn news-see-all-btn" type="button">See all</button>
+        </div>
+        <div id="home-top-stories-list" class="top-stories-list"></div>
+        <button id="home-keep-reading-btn" class="btn-keep-reading" type="button">Keep Reading</button>
+      </section>
+
+      <!-- 2. MARKETS TAB -->
+      <section id="view-markets" class="view">
+        <header class="page-topbar compact">
+          <button id="mkt-acct-pill" class="acct-chip-pill js-switch-account" type="button">
+            <span class="acct-badge-letter js-acct-letter">D</span>
+            <span class="acct-chip-val num js-acct-bal">$10,000.00</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div class="topbar-actions">
+            <button class="icon-circle-btn js-open-notifs" type="button" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span class="notif-dot"></span>
+            </button>
+            <button class="icon-circle-btn js-open-wallet" type="button" aria-label="Wallet">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                <path d="M16 13h4v2h-4z" />
+              </svg>
+            </button>
+            <button class="icon-circle-btn js-open-profile" type="button" aria-label="Profile">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="title-action-row">
+          <h1 class="page-title">Markets</h1>
+          <button id="btn-toggle-market-search" class="icon-circle-btn" type="button" aria-label="Search Markets">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="market-search-wrap" class="search-wrap hidden">
+          <input id="market-search" type="search" placeholder="Search symbol (XAUUSD, EURUSD, BTC...)" />
+        </div>
+
+        <div class="filter-pills-row" id="market-category-pills">
+          <button class="filter-edit-btn" type="button" title="Edit Watchlist">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+          <button class="pill-white active" data-cat="ALL" type="button">All</button>
+          <button class="pill-white" data-cat="FOREX" type="button">Forex</button>
+          <button class="pill-white" data-cat="METALS" type="button">Metals</button>
+          <button class="pill-white" data-cat="CRYPTO" type="button">Crypto</button>
+        </div>
+
+        <div id="watchlist-container" class="markets-list"></div>
+      </section>
+
+      <!-- 3. TRADE TAB -->
+      <section id="view-trade" class="view view-trade">
+        <header class="page-topbar compact">
+          <button id="trade-acct-pill" class="acct-chip-pill js-switch-account" type="button">
+            <span class="acct-badge-letter js-acct-letter">D</span>
+            <span class="acct-chip-val num js-acct-bal">$10,000.00</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div class="topbar-actions">
+            <button class="icon-circle-btn js-open-wallet" type="button" aria-label="Wallet">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                <path d="M16 13h4v2h-4z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Symbol Header -->
+        <div class="trade-symbol-header">
+          <div class="trade-sym-left">
+            <div id="trade-sym-icon" class="sym-avatar-wrap"></div>
+            <div>
+              <button id="btn-open-symbol-picker" class="trade-sym-picker" type="button">
+                <span id="trade-sym-name">XAUUSD</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div id="trade-sym-change" class="trade-sym-sub num">+0.00 ↗ 0.00% • 15m</div>
+            </div>
+          </div>
+          <div class="trade-sym-right">
+            <button id="btn-trade-ai-sparkle" class="ai-sparkle-btn" type="button" title="AI Analysis">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2zm7 13l1.1 3 3 1.1-3 1.1L19 23l-1.1-3-3-1.1 3-1.1L19 15z" />
+              </svg>
+            </button>
+            <button id="btn-toggle-draw-rail" class="icon-circle-btn" type="button" title="Drawing Tools">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <circle cx="12" cy="5" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="12" cy="19" r="1.7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Chart + Collapsible Drawing Rail -->
+        <div id="chart-workspace" class="chart-workspace">
+          <aside class="draw-rail collapsed" id="draw-rail" aria-label="Drawing Tools">
+            <button class="rail-btn active" data-tool="cursor" type="button" title="Cursor">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 4l7 16 2.5-6.5L20 11z" />
+              </svg>
+            </button>
+            <button class="rail-btn" data-tool="trend" type="button" title="Trendline">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="4" y1="19" x2="20" y2="5" />
+                <circle cx="4" cy="19" r="2" />
+                <circle cx="20" cy="5" r="2" />
+              </svg>
+            </button>
+            <button class="rail-btn" data-tool="hline" type="button" title="Horizontal Line">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <circle cx="12" cy="12" r="2" />
+              </svg>
+            </button>
+            <button class="rail-btn" data-tool="fib" type="button" title="Fibonacci Retracement">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="3 2" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <button class="rail-btn" data-tool="rect" type="button" title="Rectangle Zone">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="4" y="6" width="16" height="12" rx="1" />
+              </svg>
+            </button>
+            <button class="rail-btn danger" data-tool="clear" type="button" title="Clear Drawings">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14H6L5 6" />
+                <path d="M10 11v6M14 11v6" />
+              </svg>
+            </button>
+          </aside>
+
+          <div class="chart-container">
+            <div id="chart" class="chart-canvas"></div>
+            <svg id="draw-layer" class="draw-layer"></svg>
+            <div id="chart-hint" class="chart-hint"></div>
+
+            <!-- Fullscreen Chart HUD (visible only in .chart-workspace.fullscreen) -->
+            <div class="fs-chart-topbar">
+              <div class="fs-sym-badge">
+                <span id="fs-sym-name">XAUUSD</span>
+                <span id="fs-tf-label" class="muted">15m</span>
+              </div>
+              <button id="btn-exit-fullscreen-chart" class="fs-close-btn" type="button" aria-label="Exit Fullscreen">
+                ✕
+              </button>
+            </div>
+            <div class="fs-trade-bar">
+              <button id="fs-btn-sell" class="fs-exec-btn sell" type="button">
+                <span class="fs-exec-lbl">SELL</span>
+                <span id="fs-bid-price" class="fs-exec-px num">--</span>
+              </button>
+              <button id="fs-btn-buy" class="fs-exec-btn buy" type="button">
+                <span class="fs-exec-lbl">BUY</span>
+                <span id="fs-ask-price" class="fs-exec-px num">--</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Below Chart: Timeframe Bar -->
+        <div class="tf-toolbar">
+          <span class="tf-chart-icon" title="Candlestick Chart">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 4v16M6 8h2v6H6zM12 3v18M12 6h2v9h-2zM18 5v14M18 9h2v5h-2z" />
+            </svg>
+          </span>
+          <div class="tf-pills" id="tf-pills">
+            <button class="pill-white" data-tf="1m" type="button">1m</button>
+            <button class="pill-white" data-tf="5m" type="button">5m</button>
+            <button class="pill-white active" data-tf="15m" type="button">15m</button>
+            <button class="pill-white" data-tf="1h" type="button">1H</button>
+            <button class="pill-white" data-tf="1D" type="button">1D</button>
+          </div>
+          <button id="btn-fullscreen-chart" class="tf-fs-btn" type="button" title="Toggle Fullscreen Chart">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Sticky SELL / SPREAD / BUY Bar + Quick Lots & SL/TP -->
+        <div class="trade-ticket">
+          <div class="lot-quick-row">
+            <div class="lot-presets">
+              <button class="lot-chip" data-lot="0.01" type="button">0.01</button>
+              <button class="lot-chip active" data-lot="0.10" type="button">0.10</button>
+              <button class="lot-chip" data-lot="0.50" type="button">0.50</button>
+              <button class="lot-chip" data-lot="1.00" type="button">1.00</button>
+            </div>
+            <div class="sltp-inline">
+              <input id="order-lots" class="mini-num-input num" type="number" step="0.01" min="0.01" max="100" value="0.10" aria-label="Lots" />
+              <input id="order-sl" class="mini-num-input num" type="number" step="any" placeholder="SL" aria-label="Stop Loss" />
+              <input id="order-tp" class="mini-num-input num" type="number" step="any" placeholder="TP" aria-label="Take Profit" />
+            </div>
+          </div>
+
+          <div class="sell-buy-bar">
+            <button id="btn-sell" class="trade-exec-btn sell" type="button">
+              <span class="exec-label">SELL</span>
+              <span id="trade-bid-price" class="exec-price num">--</span>
+            </button>
+            <div id="trade-spread-pill" class="spread-center-pill num">--</div>
+            <button id="btn-buy" class="trade-exec-btn buy" type="button">
+              <span class="exec-label">BUY</span>
+              <span id="trade-ask-price" class="exec-price num">--</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- AI Overview Card -->
+        <button id="ai-overview-card" class="ai-overview-card" type="button">
+          <div class="ai-overview-head">
+            <div class="ai-overview-title">
+              <span class="ai-sparkle-dot">✦</span>
+              <span>AI Overview</span>
+            </div>
+            <span id="ai-overview-badge" class="ai-bullish-pill">Bullish ↗</span>
+          </div>
+          <p id="ai-overview-text" class="ai-overview-text">
+            Tap to run live AI technical &amp; sentiment analysis on <strong id="ai-overview-sym">XAUUSD</strong>.
+          </p>
+        </button>
+
+        <!-- Below AI Overview: Insights | Upcoming Events | News & Analysis -->
+        <div class="trade-details-section">
+          <div class="filter-pills-row trade-subtabs" id="trade-detail-tabs">
+            <button class="pill-white active" data-trade-tab="insights" type="button">Insights</button>
+            <button class="pill-white" data-trade-tab="events" type="button">Upcoming Events</button>
+            <button class="pill-white" data-trade-tab="news" type="button">News &amp; Analysis</button>
+          </div>
+
+          <!-- Insights Panel -->
+          <div id="trade-panel-insights" class="trade-detail-panel">
+            <!-- Market Sentiment -->
+            <div class="trade-insight-card">
+              <div class="ti-card-header">
+                <span class="ti-card-title">Market Sentiment</span>
+                <span class="ti-card-sub muted">Client Positioning</span>
+              </div>
+              <div class="sentiment-labels">
+                <span id="sentiment-buy-label" class="sentiment-buy-txt num">54% Buy</span>
+                <span id="sentiment-sell-label" class="sentiment-sell-txt num">Sell 46%</span>
+              </div>
+              <div class="sentiment-bar" aria-label="Market Sentiment Bar">
+                <div id="sentiment-buy-bar" class="sentiment-seg buy" style="width: 54%"></div>
+                <div id="sentiment-sell-bar" class="sentiment-seg sell" style="width: 46%"></div>
+              </div>
+            </div>
+
+            <!-- Daily Price Change -->
+            <div class="trade-insight-card">
+              <div class="ti-card-header">
+                <span class="ti-card-title">Daily Price Change</span>
+                <span id="daily-change-pct" class="daily-chg-badge num">↑ +0.00%</span>
+              </div>
+              <div class="range-slider-wrap">
+                <div class="range-track">
+                  <div id="daily-range-fill" class="range-fill" style="width: 50%"></div>
+                  <div id="daily-range-dot" class="range-dot" style="left: 50%"></div>
+                </div>
+                <div class="range-labels num">
+                  <span>Low <strong id="daily-low-val">--</strong></span>
+                  <span>High <strong id="daily-high-val">--</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Technical Score & Support/Resistance -->
+            <div class="trade-insight-card">
+              <div class="ti-card-header">
+                <span class="ti-card-title">Technical Score</span>
+                <span id="tech-score-tf" class="ti-card-sub muted">15m Candles</span>
+              </div>
+              <div id="tech-score-rows" class="tech-score-rows"></div>
+              <div class="sr-levels-grid">
+                <div class="sr-box support">
+                  <span class="sr-label">Support</span>
+                  <strong id="tech-support-val" class="sr-val num">--</strong>
+                </div>
+                <div class="sr-box resistance">
+                  <span class="sr-label">Resistance</span>
+                  <strong id="tech-resistance-val" class="sr-val num">--</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upcoming Events Panel -->
+          <div id="trade-panel-events" class="trade-detail-panel hidden">
+            <div id="trade-events-list" class="trade-events-list"></div>
+          </div>
+
+          <!-- News & Analysis Panel -->
+          <div id="trade-panel-news" class="trade-detail-panel hidden">
+            <div class="underlined-subtabs" id="trade-na-tabs">
+              <button class="underlined-tab active" data-na-tab="news" type="button">News</button>
+              <button class="underlined-tab" data-na-tab="analysis" type="button">Analysis</button>
+            </div>
+            <div id="trade-na-list" class="trade-na-list"></div>
+          </div>
+        </div>
+
+        <!-- Floating Back-to-Top Trade Pill -->
+        <button id="btn-trade-back-top" class="floating-trade-top-btn hidden" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4">
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+          <span>Trade</span>
+        </button>
+      </section>
+
+      <!-- 4. PORTFOLIO TAB -->
+      <section id="view-portfolio" class="view">
+        <header class="page-topbar compact">
+          <button id="port-acct-pill" class="acct-chip-pill js-switch-account" type="button">
+            <span class="acct-badge-letter js-acct-letter">D</span>
+            <span class="acct-chip-val num js-acct-bal">$10,000.00</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div class="topbar-actions">
+            <button class="icon-circle-btn js-open-notifs" type="button" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span class="notif-dot"></span>
+            </button>
+            <button class="icon-circle-btn js-open-wallet" type="button" aria-label="Wallet">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                <path d="M16 13h4v2h-4z" />
+              </svg>
+            </button>
+            <button class="icon-circle-btn js-open-profile" type="button" aria-label="Profile">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="title-action-row">
+          <h1 class="page-title">Trades</h1>
+          <button id="btn-portfolio-filter" class="icon-circle-btn" type="button" aria-label="Filter Trades">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="7" y1="12" x2="17" y2="12" />
+              <line x1="10" y1="18" x2="14" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="filter-pills-row" id="positions-subtabs">
+          <button class="pill-white active" data-pos-tab="open" type="button">Open Positions (<span id="count-open">0</span>)</button>
+          <button class="pill-white" data-pos-tab="pending" type="button">Pending Orders (<span id="count-pending">0</span>)</button>
+          <button class="pill-white" data-pos-tab="history" type="button">History</button>
+        </div>
+
+        <div class="pos-summary-strip">
+          <div>
+            <span class="muted">Floating PnL</span>
+            <strong id="pos-floating-pnl" class="num">$0.00</strong>
+          </div>
+          <div>
+            <span class="muted">Margin Used</span>
+            <strong id="pos-margin-used" class="num">$0.00</strong>
+          </div>
+          <div>
+            <span class="muted">Free Margin</span>
+            <strong id="pos-free-margin" class="num">$0.00</strong>
+          </div>
+        </div>
+
+        <div id="positions-list" class="card-list"></div>
+      </section>
+
+      <!-- 5. MORE TAB -->
+      <section id="view-more" class="view">
+        <header class="page-topbar compact">
+          <h1 class="page-title">More</h1>
+          <div class="topbar-actions">
+            <button class="icon-circle-btn js-open-wallet" type="button" aria-label="Wallet">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+                <path d="M16 13h4v2h-4z" />
+              </svg>
+            </button>
+            <button class="icon-circle-btn js-open-profile" type="button" aria-label="Profile">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="promo-carousel">
+          <div class="promo-card promo-purple" data-more-select="popular:competitions">
+            <div class="promo-tag">XM COMPETITIONS</div>
+            <h3>XM Competitions</h3>
+            <p>100 winners each week. $25,000 guaranteed prize pool.</p>
+          </div>
+          <div class="promo-card promo-red js-open-wallet">
+            <div class="promo-tag">DEPOSIT BONUS</div>
+            <h3>Get a 50%</h3>
+            <p>Bonus up to $500 on your next deposit.</p>
+          </div>
+        </div>
+
+        <div class="filter-pills-row" id="more-cat-pills">
+          <button class="pill-white active" data-more-cat="popular" type="button">Popular</button>
+          <button class="pill-white" data-more-cat="rewards" type="button">Rewards</button>
+          <button class="pill-white" data-more-cat="tools" type="button">Tools</button>
+          <button class="pill-white" data-more-cat="funding" type="button">Funding</button>
+        </div>
+
+        <div id="more-grid" class="more-grid"></div>
+        <div id="more-content" class="more-content"></div>
+      </section>
+    </main>
+
+    <!-- ==================== 5-TAB BOTTOM NAVIGATION ==================== -->
+    <nav class="bottom-nav" aria-label="Main Navigation">
+      <button class="nav-item active" data-tab="home" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+        </svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-tab="markets" type="button">
+        <svg viewBox="0 0 24 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M3 17l6-6 4 4 8-8" />
+          <polyline points="17 7 21 7 21 11" />
+        </svg>
+        <span>Markets</span>
+      </button>
+      <button class="nav-item" data-tab="trade" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M6 4v16M6 8h2v6H6zM12 3v18M12 6h2v9h-2zM18 5v14M18 9h2v5h-2z" />
+        </svg>
+        <span>Trade</span>
+      </button>
+      <button class="nav-item" data-tab="portfolio" type="button">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span id="nav-pos-badge" class="nav-badge hidden">0</span>
+        </div>
+        <span>Portfolio</span>
+      </button>
+      <button class="nav-item" data-tab="more" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+          <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Wallet / Funding Modal -->
+  <div id="wallet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-tall modal-fullscreen-mobile">
+      <div class="modal-header wallet-nav-header">
+        <div class="wallet-nav-left">
+          <button id="wallet-back-btn" class="icon-circle-btn hidden" type="button" aria-label="Back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></button>
+          <div class="wallet-title-wrap">
+            <h3 id="wallet-modal-title">Deposit Methods</h3>
+            <span id="wallet-mode-pill" class="mode-badge demo">DEMO</span>
+          </div>
+        </div>
+        <button id="wallet-modal-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+
+      <div id="wallet-scroll-body" class="modal-scroll-body">
+        <!-- Top Account Summary Card -->
+        <div class="wallet-acct-card">
+          <div class="wallet-acct-card-top">
+            <div class="wallet-acct-badges">
+              <span id="wallet-acct-name" class="wallet-acct-name">XM-DEMO</span>
+              <span id="wallet-acct-type-badge" class="manage-outline-badge demo">Demo</span>
+            </div>
+            <span id="wallet-acct-id" class="muted num" style="font-size:12px;">#168517034</span>
+          </div>
+          <div class="wallet-acct-bal-row">
+            <span id="wallet-balance" class="wallet-big num">$10,000.00</span>
+            <span class="wallet-currency-tag">USD</span>
+          </div>
+          <div class="wallet-stats-grid">
+            <div>
+              <span class="muted">Equity</span>
+              <strong id="wallet-equity" class="num">$10,000.00</strong>
+            </div>
+            <div>
+              <span class="muted">Free Margin</span>
+              <strong id="wallet-free-margin" class="num">$10,000.00</strong>
+            </div>
+            <div>
+              <span class="muted">Margin Level</span>
+              <strong id="wallet-margin-level" class="num">--%</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-pills-row" id="wallet-subtabs">
+          <button class="pill-white active" data-wallet-tab="deposit" type="button">Deposit</button>
+          <button class="pill-white" data-wallet-tab="withdraw" type="button">Withdraw</button>
+          <button class="pill-white" data-wallet-tab="transfer" type="button">Transfer</button>
+        </div>
+
+        <!-- Funding Landing View -->
+        <div id="wallet-funding-view" class="hidden">
+          <div class="wallet-funding-title">Funding Options</div>
+          <div class="manage-settings-card">
+            <button class="manage-setting-row" data-funding-action="deposit" type="button">
+              <span class="manage-settings-left"><span class="manage-row-icon">↑</span><span>Deposit</span></span>
+              <span class="chevron-right">›</span>
+            </button>
+            <button class="manage-setting-row" data-funding-action="withdraw" type="button">
+              <span class="manage-settings-left"><span class="manage-row-icon">↓</span><span>Withdraw</span></span>
+              <span class="chevron-right">›</span>
+            </button>
+            <button class="manage-setting-row" data-funding-action="transfer" type="button">
+              <span class="manage-settings-left"><span class="manage-row-icon">⇄</span><span>Internal Transfer</span></span>
+              <span class="chevron-right">›</span>
+            </button>
+            <button class="manage-setting-row" data-funding-action="history" type="button">
+              <span class="manage-settings-left"><span class="manage-row-icon">🕒</span><span>Transactions History</span></span>
+              <span class="chevron-right">›</span>
+            </button>
+            <button class="manage-setting-row" data-funding-action="local-depositor" type="button">
+              <span class="manage-settings-left"><span class="manage-row-icon">🌐</span><span>Subscribe to a Local Depositor</span></span>
+              <span class="chevron-right">›</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Deposit / Withdrawal Methods Screen -->
+        <div id="wallet-methods-view"></div>
+
+        <!-- Amount Form & History View -->
+        <div id="wallet-form-view" class="hidden">
+          <button id="wallet-selected-method-banner" class="wallet-selected-method hidden" type="button"></button>
+          <form id="wallet-action-form" class="wallet-form">
+            <div id="wallet-method-group" class="form-group">
+              <label for="wallet-method">Payment Method</label>
+              <select id="wallet-method">
+                <option value="Cryptocurrencies">Cryptocurrencies</option>
+                <option value="Binance Pay">Binance Pay</option>
+                <option value="USDT">USDT (TRC20 / ERC20)</option>
+                <option value="UPI">UPI</option>
+                <option value="IMPS">IMPS</option>
+                <option value="Online Bank Transfer">Online Bank Transfer</option>
+              </select>
+            </div>
+            <div id="wallet-transfer-group" class="form-group hidden">
+              <label for="wallet-direction">Transfer Direction</label>
+              <select id="wallet-direction">
+                <option value="demo:live">Demo Account → Real Account</option>
+                <option value="live:demo">Real Account → Demo Account</option>
+              </select>
+            </div>
+
+            <!-- Withdraw: Bank Transfer Fields (Online Bank Transfer / IMPS) -->
+            <div id="withdraw-bank-fields" class="hidden">
+              <div class="form-group">
+                <label for="withdraw-bank-name">Bank Name</label>
+                <input id="withdraw-bank-name" type="text" placeholder="Bank of Baroda" />
+              </div>
+              <div class="form-group">
+                <div class="label-with-link">
+                  <label for="withdraw-ifsc">IFSC</label>
+                  <button id="btn-what-is-ifsc" class="inline-help-link" type="button">What is IFSC?</button>
+                </div>
+                <input id="withdraw-ifsc" type="text" placeholder="e.g. BARB0XXXXXX" maxlength="11" />
+              </div>
+              <div class="form-group">
+                <label for="withdraw-bank-account">Bank Account Number</label>
+                <input id="withdraw-bank-account" type="text" inputmode="numeric" placeholder="Enter bank account number" />
+              </div>
+              <div class="form-group">
+                <label for="withdraw-branch-name">Branch Name</label>
+                <input id="withdraw-branch-name" type="text" placeholder="Enter branch name" />
+              </div>
+              <div class="form-group">
+                <label for="withdraw-bank-address">Bank Address</label>
+                <input id="withdraw-bank-address" type="text" placeholder="Enter bank address" />
+              </div>
+            </div>
+
+            <!-- Withdraw: Crypto / Binance Pay Fields -->
+            <div id="withdraw-crypto-fields" class="hidden">
+              <div class="form-group">
+                <label for="withdraw-crypto-network">Network / Channel</label>
+                <select id="withdraw-crypto-network">
+                  <option value="USDT (TRC20)">USDT (TRC20)</option>
+                  <option value="USDT (ERC20)">USDT (ERC20)</option>
+                  <option value="Binance Pay ID">Binance Pay ID</option>
+                  <option value="BTC">BTC</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="withdraw-crypto-address">Wallet Address / Pay ID</label>
+                <input id="withdraw-crypto-address" type="text" placeholder="Enter wallet address or Pay ID" />
+              </div>
+            </div>
+
+            <div id="wallet-amount-row" class="form-row">
+              <div class="form-group">
+                <label id="wallet-amount-label" for="wallet-amount">Amount (USD)</label>
+                <input id="wallet-amount" class="num" type="number" min="10" step="10" value="500" required />
+              </div>
+              <div id="wallet-currency-group" class="form-group">
+                <label for="wallet-currency">Currency</label>
+                <select id="wallet-currency">
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                  <option value="USDT">USDT</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Deposit: Wallet Address / UPI / Bank Details -->
+            <div id="wallet-deposit-fields" class="hidden">
+              <div id="deposit-details-card" class="deposit-details-card"></div>
+              <div class="form-group">
+                <label for="deposit-tx-hash">Transaction Hash / UTR Reference <span class="muted">(Optional)</span></label>
+                <input id="deposit-tx-hash" type="text" placeholder="Enter TxID, Order ID, or 12-digit UTR" />
+              </div>
+            </div>
+
+            <!-- Withdraw: FX Rate, Min Pill & Important Info -->
+            <div id="withdraw-amount-meta" class="withdraw-amount-meta hidden">
+              <div class="withdraw-fx-row">
+                <span class="muted num">1 USD = 91.2592 INR</span>
+                <span id="withdraw-inr-preview" class="withdraw-inr-val num">≈ 45,629.60 INR</span>
+              </div>
+              <div class="withdraw-min-row">
+                <span class="withdraw-min-pill">Min 15 USD</span>
+                <button id="btn-withdraw-important-info" class="inline-help-link" type="button">Important Info</button>
+              </div>
+            </div>
+
+            <!-- Withdraw: XM Declaration -->
+            <div id="withdraw-declaration-box" class="withdraw-declaration hidden">
+              <label class="withdraw-declaration-check">
+                <input id="withdraw-declaration-check" type="checkbox" />
+                <span>I declare the following:</span>
+              </label>
+              <ul class="withdraw-declaration-list">
+                <li>The withdrawal is being sent to a bank account or wallet held in my own name and not to any third party.</li>
+                <li>Withdrawals are processed in accordance with XM's anti-money laundering (AML) policy and may require verification.</li>
+                <li>All payment details provided above are accurate, complete, and up to date.</li>
+              </ul>
+            </div>
+
+            <button id="wallet-submit-btn" class="btn-primary-full" type="submit">Deposit Funds</button>
+          </form>
+        </div>
+
+        <div id="wallet-history-section" class="section-link-row" style="margin-top:18px;">
+          <h4 style="margin:0;font-size:14px;">Transaction History</h4>
+          <button id="btn-refresh-wallet" class="link-btn" type="button">Refresh</button>
+        </div>
+        <div id="transactions-list" class="card-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Manage Account Modal -->
+  <div id="manage-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-fullscreen">
+      <div class="modal-header manage-header">
+        <h3>Manage</h3>
+        <button id="manage-modal-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+
+      <div class="modal-scroll-body manage-scroll-body">
+        <!-- Account Switcher Pill -->
+        <button id="manage-acct-switcher" class="manage-switcher-pill" type="button">
+          <span id="manage-switcher-label">🇺🇸 XM-DEMO #168517034</span>
+          <span class="manage-switcher-chevron">⌄</span>
+        </button>
+
+        <!-- Badges & Account Title + Copy ID -->
+        <div class="manage-badges-row">
+          <span id="manage-mode-badge" class="manage-outline-badge demo">Demo</span>
+          <span class="manage-outline-badge neutral">MT5 Bonus</span>
+        </div>
+
+        <div class="manage-acct-title-row">
+          <div class="manage-acct-title">
+            <span id="manage-acct-name">XM-DEMO</span>
+            <span id="manage-acct-id" class="muted num">#168517034</span>
+          </div>
+          <button id="manage-copy-id" class="manage-copy-btn" type="button" title="Copy Account ID" aria-label="Copy Account ID">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Stats List (2-column rows) -->
+        <div id="manage-stats-list" class="manage-stats-list"></div>
+
+        <!-- Action Section (Real: 3 circular buttons, Demo: Set Balance pill) -->
+        <div id="manage-actions-wrap" class="manage-actions-wrap"></div>
+
+        <!-- Inline Set Demo Balance Form (hidden by default) -->
+        <form id="manage-demo-balance-form" class="manage-demo-balance-form hidden">
+          <div class="manage-demo-presets">
+            <button type="button" class="pill-white js-demo-preset" data-amt="1000">$1,000</button>
+            <button type="button" class="pill-white js-demo-preset" data-amt="5000">$5,000</button>
+            <button type="button" class="pill-white js-demo-preset" data-amt="10000">$10,000</button>
+          </div>
+          <div class="manage-demo-input-row">
+            <input id="manage-demo-amount" class="num" type="number" min="10" step="10" value="5000" required />
+            <button class="btn-primary-compact" type="submit">Apply</button>
+          </div>
+        </form>
+
+        <!-- Settings List Card -->
+        <div class="manage-settings-card">
+          <button class="manage-setting-row" data-manage-setting="login-details" type="button">
+            <span>MetaTrader Login Details</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+          <button class="manage-setting-row" data-manage-setting="change-password" type="button">
+            <span>Change MetaTrader Password</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+          <button class="manage-setting-row" data-manage-setting="change-leverage" type="button">
+            <span>Change Leverage</span>
+            <span class="manage-row-right">
+              <span id="manage-leverage-pill" class="manage-leverage-pill num">500:1</span>
+              <span class="manage-chevron">›</span>
+            </span>
+          </button>
+          <button class="manage-setting-row" data-manage-setting="change-name" type="button">
+            <span>Change Account Name</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+          <button class="manage-setting-row" data-manage-setting="readonly-password" type="button">
+            <span>Set Read-Only MetaTrader Password</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+          <button class="manage-setting-row" data-manage-setting="tx-history" type="button">
+            <span>View Transaction History</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+          <button class="manage-setting-row danger" data-manage-setting="close-account" type="button">
+            <span>Close MetaTrader Account</span>
+            <span class="manage-row-right"><span class="manage-chevron">›</span></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Floating Blue + FAB -->
+      <button id="manage-fab-add" class="manage-fab-add" type="button" aria-label="Open new account">+</button>
+    </div>
+  </div>
+
+  <!-- Quick Symbol Picker Modal -->
+  <div id="symbol-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Select Instrument</h3>
+        <button id="symbol-picker-close" class="icon-circle-btn" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+      <div id="symbol-picker-list" class="card-list modal-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- SL/TP Edit Modal -->
+  <div id="sltp-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="sltp-modal-title">Modify SL / TP</h3>
+        <button id="sltp-modal-close" class="icon-circle-btn" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+      <form id="sltp-form" class="modal-body">
+        <div class="form-group">
+          <label for="edit-sl">Stop Loss (SL)</label>
+          <input id="edit-sl" class="num" type="number" step="any" placeholder="Leave blank to remove" />
+        </div>
+        <div class="form-group">
+          <label for="edit-tp">Take Profit (TP)</label>
+          <input id="edit-tp" class="num" type="number" step="any" placeholder="Leave blank to remove" />
+        </div>
+        <button class="btn-primary-full" type="submit">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div class="modal-sheet modal-fullscreen profile-fullscreen">
+      <div class="modal-header profile-modal-header">
+        <h3 id="profile-modal-title">My Profile</h3>
+        <div class="profile-header-actions">
+          <button id="profile-support-btn" class="icon-circle-btn" type="button" aria-label="Support" title="Support">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+          </button>
+          <button id="profile-modal-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+
+      <div class="modal-scroll-body profile-scroll-body">
+        <!-- User Row -->
+        <div class="profile-user-row">
+          <div id="profile-avatar-initials" class="profile-avatar profile-avatar-sky">XT</div>
+          <div class="profile-user-info">
+            <strong id="profile-name" class="profile-hey-name">Hey, XM Trader</strong>
+            <div id="profile-email" class="profile-user-email">demo@xm360.app</div>
+          </div>
+        </div>
+
+        <!-- Level Card -->
+        <div id="profile-level-card" class="profile-card profile-level-card" role="button" tabindex="0">
+          <div class="profile-level-top">
+            <span class="profile-level-label">Level: <strong id="profile-club-level">Bronze</strong></span>
+            <span class="profile-volume-label">Trading Volume: <strong id="profile-club-volume" class="num">$0 / $1,000,000</strong></span>
+          </div>
+          <div class="profile-level-progress-row">
+            <img id="profile-tier-from-icon" src="/assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="profile-tier-icon" />
+            <div class="profile-progress-track">
+              <div id="profile-progress-fill" class="profile-progress-fill" style="width: 4%;"></div>
+            </div>
+            <img id="profile-tier-to-icon" src="/assets/loyalty-program/icons/silver.webp" alt="Silver" class="profile-tier-icon" />
+          </div>
+        </div>
+
+        <!-- Verification Card -->
+        <div class="profile-card profile-verification-card">
+          <span class="profile-card-title">Verification</span>
+          <span id="profile-verification-badge" class="profile-verif-badge verified">Verified</span>
+        </div>
+
+        <!-- Menu Card -->
+        <div class="profile-card profile-menu-card">
+          <button class="profile-menu-row" data-profile-action="settings" type="button">
+            <span>Settings</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+          <button class="profile-menu-row" data-profile-action="legal" type="button">
+            <span>Legal</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+          <button class="profile-menu-row" data-profile-action="support" type="button">
+            <span>Support</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+        </div>
+
+        <!-- Sign Out Card -->
+        <button id="btn-logout" class="profile-signout-card" type="button">Sign Out</button>
+
+        <!-- Bottom Feedback Pill -->
+        <button id="profile-feedback-pill" class="profile-feedback-pill" type="button">
+          <span>Suggest new features or share your opinion</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6" /></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Main + Sub-Screens) -->
+  <div id="settings-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-sheet modal-fullscreen settings-fullscreen">
+      <div class="modal-header settings-modal-header">
+        <button id="settings-modal-back" class="icon-circle-btn" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <h3 id="settings-modal-title">Settings</h3>
+        <button id="settings-modal-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+
+      <div id="settings-modal-body" class="modal-scroll-body settings-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- XM Traders Club Modal -->
+  <div id="traders-club-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true" aria-labelledby="traders-club-title">
+    <div class="modal-sheet modal-fullscreen club-fullscreen">
+      <div class="club-modal-header">
+        <button id="traders-club-back" class="icon-circle-btn" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <h3 id="traders-club-title">XM Traders Club</h3>
+        <span style="width:34px;"></span>
+      </div>
+
+      <div id="traders-club-tabs" class="club-tabs-bar" role="tablist">
+        <button class="club-tab active" data-club-tab="home" type="button" role="tab">Home</button>
+        <button class="club-tab" data-club-tab="dashboard" type="button" role="tab">Dashboard</button>
+        <button class="club-tab" data-club-tab="how-it-works" type="button" role="tab">How It Works</button>
+        <button class="club-tab" data-club-tab="redeem" type="button" role="tab">Redeem Now</button>
+      </div>
+
+      <div id="traders-club-body" class="modal-scroll-body club-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- Notifications Modal -->
+  <div id="notifs-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Notifications</h3>
+        <button id="notifs-modal-close" class="icon-circle-btn" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+      <div class="modal-body card-list">
+        <div class="surface-card">
+          <div style="font-weight:600;font-size:13px;">XM Weekly Competition Live</div>
+          <p class="muted" style="font-size:12px;margin:4px 0 0;">$25,000 guaranteed prize pool — 100 winners every week.</p>
+        </div>
+        <div class="surface-card">
+          <div style="font-weight:600;font-size:13px;">50% Deposit Bonus Active</div>
+          <p class="muted" style="font-size:12px;margin:4px 0 0;">Claim up to $500 extra trading margin in your Wallet.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- News Drawer Modal -->
+  <div id="news-drawer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-news-drawer">
+      <div class="modal-header">
+        <div>
+          <h3>Market News</h3>
+          <span class="muted" style="font-size:11.5px;">Live headlines &amp; AI summaries</span>
+        </div>
+        <button id="news-drawer-close" class="icon-circle-btn" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+      <div id="news-drawer-pills" class="filter-pills-row">
+        <button class="pill-white active" data-news-cat="ALL" type="button">All News</button>
+        <button class="pill-white" data-news-cat="TOP" type="button">Top Stories</button>
+        <button class="pill-white" data-news-cat="FOREX" type="button">Forex</button>
+        <button class="pill-white" data-news-cat="STOCKS" type="button">Stocks</button>
+        <button class="pill-white" data-news-cat="CRYPTO" type="button">Crypto</button>
+      </div>
+      <div id="news-drawer-list" class="modal-scroll-body top-stories-list"></div>
+    </div>
+  </div>
+
+  <!-- Select Account Bottom Sheet -->
+  <div id="account-sheet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-sheet-title">
+    <div class="modal-sheet account-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h3 id="account-sheet-title">Select Account</h3>
+        <button id="account-sheet-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
+      </div>
+      <div id="account-sheet-list" class="account-sheet-list"></div>
+      <button id="account-sheet-create-btn" class="btn-primary-full account-sheet-create" type="button">+ Create New Account</button>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

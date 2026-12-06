@@ -1,0 +1,179 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { getDb, DATA_DIR, uid, ensureUserWallets, mapUser } from './db.mjs';
+import { getWalletSummary } from './routes/trading.mjs';
+
+const SECRET_FILE = path.join(DATA_DIR, '.secret');
+
+let cachedSecret = null;
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (cachedSecret) return cachedSecret;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(SECRET_FILE)) {
+    cachedSecret = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+    return cachedSecret;
+  }
+  cachedSecret = crypto.randomBytes(32).toString('hex');
+  fs.writeFileSync(SECRET_FILE, cachedSecret, { mode: 0o600 });
+  return cachedSecret;
+}
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  const parts = String(storedHash || '').split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function base64UrlEncode(input) {
+  return Buffer.from(input).toString('base64url');
+}
+
+function base64UrlDecode(input) {
+  return Buffer.from(input, 'base64url').toString('utf8');
+}
+
+export function signToken(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
+  const secret = getJwtSecret();
+  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const now = Math.floor(Date.now() / 1000);
+  const body = base64UrlEncode(JSON.stringify({ ...payload, iat: now, exp: now + expiresInSeconds }));
+  const data = `${header}.${body}`;
+  const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+export function verifyToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [header, body, sig] = parts;
+  const data = `${header}.${body}`;
+  const expectedSig = crypto.createHmac('sha256', getJwtSecret()).update(data).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(base64UrlDecode(body));
+    if (payload.exp && Math.floor(Date.now() / 1000) > payload.exp) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeUser(user) {
+  if (!user) return null;
+  const { passwordHash, ...rest } = user;
+  return rest;
+}
+
+export function authenticateRequest(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  if (!token) return null;
+  const payload = verifyToken(token);
+  if (!payload?.sub) return null;
+  const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+  return mapUser(row);
+}
+
+export async function handleAuthRoutes(req, res, { pathname, method, sendJson, readJsonBody }) {
+  const db = getDb();
+
+  if (method === 'POST' && pathname === '/api/auth/register') {
+    const body = await readJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const fullName = String(body.fullName || 'Trader').trim();
+
+    if (!email || !email.includes('@') || password.length < 4) {
+      sendJson(res, 400, { error: 'Valid email and password (min 4 chars) required' });
+      return true;
+    }
+    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      sendJson(res, 409, { error: 'Email already registered' });
+      return true;
+    }
+
+    const id = uid('usr');
+    const createdAt = new Date().toISOString();
+    const passwordHash = hashPassword(password);
+    db.prepare(`
+      INSERT INTO users (id, email, password_hash, full_name, active_account, kyc_status, created_at)
+      VALUES (?, ?, ?, ?, 'demo', 'UNVERIFIED', ?)
+    `).run(id, email, passwordHash, fullName, createdAt);
+
+    ensureUserWallets(id);
+    const user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    const token = signToken({ sub: user.id, email: user.email });
+    sendJson(res, 201, { token, user: sanitizeUser(user) });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/login') {
+    const body = await readJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+
+    const user = mapUser(db.prepare('SELECT * FROM users WHERE email = ?').get(email));
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      sendJson(res, 401, { error: 'Invalid email or password' });
+      return true;
+    }
+    ensureUserWallets(user.id);
+    const token = signToken({ sub: user.id, email: user.email });
+    sendJson(res, 200, { token, user: sanitizeUser(user) });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/demo') {
+    const demoEmail = 'demo@xm360.local';
+    let user = mapUser(db.prepare('SELECT * FROM users WHERE email = ?').get(demoEmail));
+    if (!user) {
+      const id = uid('usr');
+      const createdAt = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO users (id, email, password_hash, full_name, active_account, kyc_status, created_at)
+        VALUES (?, ?, ?, 'Demo Trader', 'demo', 'VERIFIED', ?)
+      `).run(id, demoEmail, hashPassword('demo1234'), createdAt);
+      ensureUserWallets(id);
+      user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    } else {
+      ensureUserWallets(user.id);
+    }
+    const token = signToken({ sub: user.id, email: user.email });
+    sendJson(res, 200, { token, user: sanitizeUser(user) });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/auth/me') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const demo = getWalletSummary(user.id, 'demo');
+    const live = getWalletSummary(user.id, 'live');
+    sendJson(res, 200, {
+      user: sanitizeUser(user),
+      wallets: { demo, live, activeAccount: user.activeAccount || 'demo' }
+    });
+    return true;
+  }
+
+  return false;
+}
