@@ -329,6 +329,28 @@ function createSchema(db) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS market_feeds (
+      id TEXT PRIMARY KEY,
+      symbol TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Forex',
+      provider TEXT NOT NULL DEFAULT 'rest_poll',
+      endpoint_url TEXT,
+      json_path TEXT DEFAULT 'price',
+      remote_symbol TEXT,
+      base_price REAL NOT NULL DEFAULT 100,
+      spread REAL NOT NULL DEFAULT 0.01,
+      digits INTEGER NOT NULL DEFAULT 2,
+      contract_size INTEGER NOT NULL DEFAULT 1,
+      poll_interval_ms INTEGER NOT NULL DEFAULT 3000,
+      api_key TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      last_price REAL,
+      last_error TEXT,
+      last_sync_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trading_accounts_user ON trading_accounts(user_id, account_type);
     CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);

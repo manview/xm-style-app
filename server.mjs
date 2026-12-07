@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getDb } from './server/db.mjs';
 import { authenticateRequest, handleAuthRoutes } from './server/auth.mjs';
-import { setupWebSocket, handleMarketRoutes } from './server/markets.mjs';
+import { setupWebSocket, handleMarketRoutes, loadCustomFeedsFromDb } from './server/markets.mjs';
 import { evaluatePositionTriggers, handleTradingRoutes } from './server/routes/trading.mjs';
 import { handleFundsRoutes } from './server/routes/funds.mjs';
 import { handleModuleRoutes } from './server/routes/modules.mjs';
@@ -31,6 +31,7 @@ function loadEnv(envPath) {
 
 loadEnv(path.join(__dirname, '.env'));
 initDb();
+loadCustomFeedsFromDb();
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 5173);

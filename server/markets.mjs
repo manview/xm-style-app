@@ -1,5 +1,5 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { roundPrice } from './db.mjs';
+import { getDb, roundPrice } from './db.mjs';
 
 export const INSTRUMENTS = {
   XAUUSD: {
@@ -356,3 +356,199 @@ export async function handleMarketRoutes(req, res, { pathname, method, urlObj, s
 
   return false;
 }
+
+// ==================== DYNAMIC ADMIN LIVE DATA FEEDS ====================
+const customPollers = new Map();
+const customSockets = new Map();
+const BUILTIN_SYMBOLS = new Set(Object.keys(INSTRUMENTS));
+
+export function extractByPath(obj, dotPath = 'price') {
+  if (obj == null) return null;
+  if (typeof obj === 'number') return obj;
+  const parts = String(dotPath || 'price').split('.').filter(Boolean);
+  let cur = obj;
+  for (const part of parts) {
+    if (cur == null || typeof cur !== 'object') return null;
+    cur = cur[part];
+  }
+  const num = Number(cur);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+export async function testFeedFetch(feed) {
+  const provider = feed.provider || 'rest_poll';
+  if (provider === 'sim') {
+    const base = Number(feed.basePrice || feed.base_price) || 100;
+    return { ok: true, price: base, provider };
+  }
+
+  let url = String(feed.endpointUrl || feed.endpoint_url || '').trim();
+  let jsonPath = String(feed.jsonPath || feed.json_path || 'price').trim();
+
+  if (provider === 'binance_symbol') {
+    const sym = String(feed.remoteSymbol || feed.remote_symbol || feed.symbol || '').toUpperCase();
+    url = `https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(sym)}`;
+    jsonPath = 'price';
+  }
+
+  if (!url) return { ok: false, error: 'endpointUrl is required' };
+
+  const headers = { Accept: 'application/json' };
+  const apiKey = feed.apiKey || feed.api_key;
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const resp = await fetch(url, { headers, signal: AbortSignal.timeout(6000) });
+  if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+  const json = await resp.json();
+  const price = extractByPath(json, jsonPath);
+  if (price == null) {
+    return { ok: false, error: `Could not extract numeric price at path "${jsonPath}"` };
+  }
+  return { ok: true, price, provider };
+}
+
+function stopCustomFeedWorkers(symbol) {
+  if (customPollers.has(symbol)) {
+    clearInterval(customPollers.get(symbol));
+    customPollers.delete(symbol);
+  }
+  if (customSockets.has(symbol)) {
+    try {
+      customSockets.get(symbol).close();
+    } catch {
+      // ignore
+    }
+    customSockets.delete(symbol);
+  }
+}
+
+export function unregisterCustomFeed(symbol) {
+  const sym = String(symbol || '').toUpperCase();
+  stopCustomFeedWorkers(sym);
+  if (!BUILTIN_SYMBOLS.has(sym)) {
+    delete INSTRUMENTS[sym];
+    delete marketState[sym];
+  }
+}
+
+export function registerCustomFeed(row) {
+  const sym = String(row.symbol || '').toUpperCase();
+  if (!sym) return;
+  stopCustomFeedWorkers(sym);
+  if (!row.enabled) return;
+
+  const digits = Math.min(6, Math.max(0, Number(row.digits) ?? 2));
+  const spread = Number(row.spread) >= 0 ? Number(row.spread) : 0.01;
+  const base = Number(row.last_price || row.base_price) || 100;
+
+  INSTRUMENTS[sym] = {
+    symbol: sym,
+    binanceSymbol: row.provider === 'binance_symbol' ? String(row.remote_symbol || sym).toUpperCase() : undefined,
+    name: row.name || sym,
+    category: row.category || 'Forex',
+    base,
+    spread,
+    digits,
+    contractSize: Number(row.contract_size) || 1,
+    minLot: 0.01,
+    maxLot: 100,
+    step: roundPrice(Math.max(spread * 0.8, Math.pow(10, -digits)), digits),
+    source: row.provider === 'binance_symbol' ? 'binance' : row.provider || 'rest_poll',
+    isCustom: !BUILTIN_SYMBOLS.has(sym)
+  };
+
+  if (!marketState[sym]) {
+    const open24h = roundPrice(base, digits);
+    marketState[sym] = {
+      symbol: sym,
+      bid: roundPrice(base, digits),
+      ask: roundPrice(base + spread, digits),
+      open24h,
+      change24h: 0,
+      ts: Date.now()
+    };
+  }
+
+  const db = getDb();
+  const intervalMs = Math.max(1000, Math.min(60000, Number(row.poll_interval_ms) || 3000));
+
+  if (row.provider === 'custom_ws' && row.endpoint_url) {
+    const connectCustomWs = () => {
+      try {
+        const sock = new WebSocket(row.endpoint_url);
+        customSockets.set(sym, sock);
+        sock.on('message', (buf) => {
+          try {
+            const data = JSON.parse(buf.toString());
+            const price = extractByPath(data, row.json_path || 'price');
+            if (price != null) {
+              updateMarketPrice(sym, price, price + spread);
+              db.prepare('UPDATE market_feeds SET last_price = ?, last_error = NULL, last_sync_at = ? WHERE symbol = ?').run(
+                price,
+                new Date().toISOString(),
+                sym
+              );
+            }
+          } catch {
+            // ignore non-json frames
+          }
+        });
+        sock.on('error', (err) => {
+          db.prepare('UPDATE market_feeds SET last_error = ? WHERE symbol = ?').run(err.message, sym);
+        });
+      } catch (err) {
+        db.prepare('UPDATE market_feeds SET last_error = ? WHERE symbol = ?').run(err.message, sym);
+      }
+    };
+    connectCustomWs();
+    return;
+  }
+
+  if (row.provider === 'sim') {
+    const timer = setInterval(() => {
+      const cur = marketState[sym]?.bid || base;
+      const delta = (Math.random() - 0.5) * 2 * (INSTRUMENTS[sym]?.step || 0.01);
+      const next = Math.max(0.0001, cur + delta);
+      updateMarketPrice(sym, next, next + spread);
+    }, intervalMs);
+    customPollers.set(sym, timer);
+    return;
+  }
+
+  // rest_poll or binance_symbol
+  const pollOnce = async () => {
+    try {
+      const res = await testFeedFetch(row);
+      if (res.ok) {
+        updateMarketPrice(sym, res.price, res.price + spread);
+        db.prepare('UPDATE market_feeds SET last_price = ?, last_error = NULL, last_sync_at = ? WHERE symbol = ?').run(
+          res.price,
+          new Date().toISOString(),
+          sym
+        );
+      } else {
+        db.prepare('UPDATE market_feeds SET last_error = ? WHERE symbol = ?').run(res.error, sym);
+      }
+    } catch (err) {
+      db.prepare('UPDATE market_feeds SET last_error = ? WHERE symbol = ?').run(err.message, sym);
+    }
+  };
+
+  pollOnce();
+  customPollers.set(sym, setInterval(pollOnce, intervalMs));
+}
+
+export function loadCustomFeedsFromDb() {
+  try {
+    const rows = getDb().prepare('SELECT * FROM market_feeds WHERE enabled = 1').all();
+    for (const row of rows) {
+      registerCustomFeed(row);
+    }
+    if (rows.length > 0) {
+      console.log(`[markets] Loaded ${rows.length} custom live feed(s) from SQLite`);
+    }
+  } catch (err) {
+    console.warn('[markets] Could not load custom feeds:', err.message);
+  }
+}
+

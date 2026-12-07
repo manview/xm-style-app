@@ -133,6 +133,7 @@ async function renderView() {
     else if (currentView === 'tickets') await renderTickets(container);
     else if (currentView === 'analytics') await renderAnalytics(container);
     else if (currentView === 'seo') await renderOpenSeo(container);
+    else if (currentView === 'feeds') await renderFeeds(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -634,6 +635,159 @@ async function renderOpenSeo(container) {
       await api(`/api/admin/seo/keywords/${b.dataset.delKw}`, { method: 'DELETE' });
       showToast('Keyword removed');
       renderOpenSeo(container);
+    };
+  });
+}
+
+async function renderFeeds(container) {
+  const data = await api('/api/admin/feeds');
+  const custom = data.customFeeds || [];
+  const builtin = data.builtinFeeds || [];
+
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header"><h3>Add / Integrate Custom Live Data Feed</h3></div>
+      <div class="el-card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:12px;color:#606266;">Symbol *</label>
+            <input id="feed-symbol" class="el-input" style="width:100%" placeholder="e.g. XRPUSDT or USDJPY" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Display Name</label>
+            <input id="feed-name" class="el-input" style="width:100%" placeholder="Ripple / Tether" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Category</label>
+            <select id="feed-category" class="el-input" style="width:100%">
+              <option value="Crypto">Crypto</option>
+              <option value="Forex">Forex</option>
+              <option value="Metals">Metals</option>
+              <option value="Indices">Indices</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Provider Type</label>
+            <select id="feed-provider" class="el-input" style="width:100%">
+              <option value="rest_poll">REST JSON Poll (Any API)</option>
+              <option value="binance_symbol">Binance Pair (Auto URL)</option>
+              <option value="custom_ws">Custom WebSocket (WSS)</option>
+              <option value="sim">Simulated Feed</option>
+            </select>
+          </div>
+          <div style="grid-column:span 2;">
+            <label style="font-size:12px;color:#606266;">Endpoint URL (REST or WSS)</label>
+            <input id="feed-url" class="el-input" style="width:100%" placeholder="https://api.binance.com/api/v3/ticker/price?symbol=XRPUSDT" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">JSON Price Path</label>
+            <input id="feed-path" class="el-input" style="width:100%" value="price" placeholder="price or rates.JPY" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Digits / Spread</label>
+            <div style="display:flex;gap:6px;">
+              <input id="feed-digits" class="el-input" style="width:50%" type="number" value="4" />
+              <input id="feed-spread" class="el-input" style="width:50%" type="number" step="0.0001" value="0.001" />
+            </div>
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Poll Interval (ms)</label>
+            <input id="feed-interval" class="el-input" style="width:100%" type="number" value="3000" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">API Key (Optional Bearer)</label>
+            <input id="feed-apikey" class="el-input" style="width:100%" placeholder="Optional" />
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button id="feed-test-btn" class="el-btn el-btn-warning">Test Connection</button>
+          <button id="feed-save-btn" class="el-btn el-btn-primary">Save & Activate Live Feed</button>
+          <span id="feed-test-result" style="font-size:13px;font-weight:600;"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Custom Live Feeds (${custom.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Symbol</th><th>Provider</th><th>Last Price</th><th>Status / Error</th><th>Last Sync</th><th>Action</th></tr></thead>
+          <tbody>
+            ${custom.length ? custom.map((f) => `
+              <tr>
+                <td><strong>${f.symbol}</strong><br><small style="color:#909399">${f.name} (${f.category})</small></td>
+                <td><span class="el-tag tag-primary">${f.provider}</span></td>
+                <td><strong>${f.last_price != null ? f.last_price : 'Pending'}</strong></td>
+                <td>${f.last_error ? `<span class="el-tag tag-danger">${f.last_error}</span>` : '<span class="el-tag tag-success">ACTIVE</span>'}</td>
+                <td>${fmtDate(f.last_sync_at)}</td>
+                <td><button class="el-btn el-btn-small el-btn-danger" data-del-feed="${f.id}">Remove</button></td>
+              </tr>
+            `).join('') : '<tr><td colspan="6">No custom feeds added yet. Add any REST/WS/Binance feed above!</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Built-in Default Feeds (${builtin.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Symbol</th><th>Name</th><th>Category</th><th>Source</th><th>Live Bid / Ask</th></tr></thead>
+          <tbody>
+            ${builtin.map((b) => `
+              <tr>
+                <td><strong>${b.symbol}</strong></td>
+                <td>${b.name}</td>
+                <td>${b.category}</td>
+                <td><span class="el-tag tag-info">${b.provider}</span></td>
+                <td>${b.bid ?? '—'} / ${b.ask ?? '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const readForm = () => ({
+    symbol: $('feed-symbol').value.trim().toUpperCase(),
+    name: $('feed-name').value.trim(),
+    category: $('feed-category').value,
+    provider: $('feed-provider').value,
+    endpointUrl: $('feed-url').value.trim(),
+    jsonPath: $('feed-path').value.trim() || 'price',
+    digits: Number($('feed-digits').value) || 2,
+    spread: Number($('feed-spread').value) || 0.01,
+    pollIntervalMs: Number($('feed-interval').value) || 3000,
+    apiKey: $('feed-apikey').value.trim() || undefined
+  });
+
+  $('feed-test-btn').onclick = async () => {
+    const out = $('feed-test-result');
+    out.textContent = 'Testing...';
+    try {
+      const res = await api('/api/admin/feeds/test', { method: 'POST', body: JSON.stringify(readForm()) });
+      out.style.color = '#67c23a';
+      out.textContent = `Connected! Live Price: ${res.price}`;
+    } catch (err) {
+      out.style.color = '#f56c6c';
+      out.textContent = `Failed: ${err.message}`;
+    }
+  };
+
+  $('feed-save-btn').onclick = async () => {
+    const payload = readForm();
+    if (!payload.symbol) return showToast('Symbol is required');
+    await api('/api/admin/feeds', { method: 'POST', body: JSON.stringify(payload) });
+    showToast(`Live feed ${payload.symbol} activated!`);
+    renderFeeds(container);
+  };
+
+  container.querySelectorAll('[data-del-feed]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/feeds/${b.dataset.delFeed}`, { method: 'DELETE' });
+      showToast('Feed removed');
+      renderFeeds(container);
     };
   });
 }

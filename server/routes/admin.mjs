@@ -8,7 +8,13 @@ import {
   mapPosition,
   createNotification
 } from '../db.mjs';
-import { marketState } from '../markets.mjs';
+import {
+  INSTRUMENTS,
+  marketState,
+  testFeedFetch,
+  registerCustomFeed,
+  unregisterCustomFeed
+} from '../markets.mjs';
 import { calculatePositionPnl } from './trading.mjs';
 
 function requireAdmin(req, res, sendJson, authenticateRequest) {
@@ -433,6 +439,91 @@ export async function handleAdminRoutes(
       funnel: { totalUsers, verifiedUsers, fundedUsers, activeTraders, copyTraders },
       recentEvents
     });
+    return true;
+  }
+
+  // 8. Live Data Feeds Management
+  if (method === 'GET' && pathname === '/api/admin/feeds') {
+    const customFeeds = db.prepare('SELECT * FROM market_feeds ORDER BY created_at DESC').all();
+    const builtinFeeds = Object.values(INSTRUMENTS)
+      .filter((i) => !i.isCustom)
+      .map((i) => ({
+        symbol: i.symbol,
+        name: i.name,
+        category: i.category,
+        provider: i.source,
+        bid: marketState[i.symbol]?.bid,
+        ask: marketState[i.symbol]?.ask
+      }));
+    sendJson(res, 200, { customFeeds, builtinFeeds });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/feeds/test') {
+    const body = await readJsonBody(req);
+    const result = await testFeedFetch(body);
+    sendJson(res, result.ok ? 200 : 400, result);
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/feeds') {
+    const body = await readJsonBody(req);
+    const symbol = String(body.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '');
+    const name = String(body.name || symbol).trim();
+    const category = String(body.category || 'Forex').trim();
+    const provider = ['rest_poll', 'binance_symbol', 'custom_ws', 'sim'].includes(body.provider)
+      ? body.provider
+      : 'rest_poll';
+    const endpointUrl = String(body.endpointUrl || '').trim();
+    const jsonPath = String(body.jsonPath || 'price').trim();
+    const remoteSymbol = String(body.remoteSymbol || symbol).trim().toUpperCase();
+    const basePrice = Number(body.basePrice) || 100;
+    const spread = Number(body.spread) >= 0 ? Number(body.spread) : 0.01;
+    const digits = Math.min(6, Math.max(0, Number(body.digits) ?? 2));
+    const contractSize = Number(body.contractSize) || 1;
+    const pollIntervalMs = Math.max(1000, Math.min(60000, Number(body.pollIntervalMs) || 3000));
+    const apiKey = body.apiKey ? String(body.apiKey).trim() : null;
+
+    if (!symbol) {
+      sendJson(res, 400, { error: 'Valid symbol is required' });
+      return true;
+    }
+
+    const now = new Date().toISOString();
+    const existing = db.prepare('SELECT id FROM market_feeds WHERE symbol = ?').get(symbol);
+    if (existing) {
+      db.prepare(`
+        UPDATE market_feeds
+        SET name = ?, category = ?, provider = ?, endpoint_url = ?, json_path = ?, remote_symbol = ?,
+            base_price = ?, spread = ?, digits = ?, contract_size = ?, poll_interval_ms = ?, api_key = ?, enabled = 1
+        WHERE id = ?
+      `).run(name, category, provider, endpointUrl, jsonPath, remoteSymbol, basePrice, spread, digits, contractSize, pollIntervalMs, apiKey, existing.id);
+    } else {
+      db.prepare(`
+        INSERT INTO market_feeds (
+          id, symbol, name, category, provider, endpoint_url, json_path, remote_symbol,
+          base_price, spread, digits, contract_size, poll_interval_ms, api_key, enabled, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      `).run(uid('fed'), symbol, name, category, provider, endpointUrl, jsonPath, remoteSymbol, basePrice, spread, digits, contractSize, pollIntervalMs, apiKey, now);
+    }
+
+    const row = db.prepare('SELECT * FROM market_feeds WHERE symbol = ?').get(symbol);
+    registerCustomFeed(row);
+    sendJson(res, 201, { feed: row });
+    return true;
+  }
+
+  const delFeedMatch = pathname.match(/^\/api\/admin\/feeds\/([^/]+)$/);
+  if (method === 'DELETE' && delFeedMatch) {
+    const feedId = delFeedMatch[1];
+    const row = db.prepare('SELECT * FROM market_feeds WHERE id = ?').get(feedId);
+    if (!row) {
+      sendJson(res, 404, { error: 'Feed not found' });
+      return true;
+    }
+    db.prepare('DELETE FROM market_feeds WHERE id = ?').run(feedId);
+    unregisterCustomFeed(row.symbol);
+    sendJson(res, 200, { ok: true, symbol: row.symbol });
     return true;
   }
 
