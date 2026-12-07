@@ -29,6 +29,8 @@ export function mapUser(row) {
     phone: row.phone || '',
     country: row.country || 'IN',
     language: row.language || 'en',
+    role: row.role || 'USER',
+    status: row.status || 'ACTIVE',
     passwordHash: row.password_hash,
     activeAccount: row.active_account,
     kycStatus: row.kyc_status,
@@ -315,6 +317,12 @@ function createSchema(db) {
   }
   if (!hasCol('language')) {
     db.exec("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'");
+  }
+  if (!hasCol('role')) {
+    db.exec("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'USER'");
+  }
+  if (!hasCol('status')) {
+    db.exec("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'ACTIVE'");
   }
 }
 

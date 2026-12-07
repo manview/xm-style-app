@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XM360 Admin Backoffice — Element Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-container hidden">
+    <form id="login-form" class="login-form">
+      <div class="login-title-wrap">
+        <div class="login-logo">XM360</div>
+        <h3 class="login-title">Backoffice Admin</h3>
+        <p class="login-sub">vue-element-admin architecture</p>
+      </div>
+      <div class="el-form-item">
+        <label>Admin Email</label>
+        <input id="admin-email" type="email" value="admin@xm360.local" required />
+      </div>
+      <div class="el-form-item">
+        <label>Password</label>
+        <input id="admin-pass" type="password" value="admin1234" required />
+      </div>
+      <div id="login-error" class="login-error hidden"></div>
+      <button type="submit" class="el-btn el-btn-primary el-btn-block">Sign In to Backoffice</button>
+      <a href="/" class="back-link">← Back to XM360 Trading App</a>
+    </form>
+  </div>
+
+  <!-- Main Element-Admin Shell -->
+  <div id="app-shell" class="app-wrapper hidden">
+    <aside id="sidebar" class="sidebar-container">
+      <div class="sidebar-logo">
+        <span class="logo-badge">XM</span>
+        <span class="logo-text">XM360 Admin</span>
+      </div>
+      <nav class="sidebar-menu">
+        <button class="menu-item active" data-view="dashboard">
+          <span class="menu-icon">📊</span><span>Dashboard</span>
+        </button>
+        <button class="menu-item" data-view="users">
+          <span class="menu-icon">👥</span><span>Users & Accounts</span>
+        </button>
+        <button class="menu-item" data-view="transactions">
+          <span class="menu-icon">💳</span><span>Deposits & Withdrawals</span>
+        </button>
+        <button class="menu-item" data-view="kyc">
+          <span class="menu-icon">🪪</span><span>KYC Verification</span>
+        </button>
+        <button class="menu-item" data-view="positions">
+          <span class="menu-icon">📈</span><span>Open Positions (Risk)</span>
+        </button>
+        <button class="menu-item" data-view="tickets">
+          <span class="menu-icon">🎫</span><span>Support Tickets</span>
+        </button>
+      </nav>
+    </aside>
+
+    <div class="main-container">
+      <header class="navbar">
+        <div class="navbar-left">
+          <button id="toggle-sidebar" class="hamburger-btn" title="Toggle Sidebar">☰</button>
+          <span class="breadcrumb">XM360 Backoffice / <strong id="breadcrumb-page">Dashboard</strong></span>
+        </div>
+        <div class="navbar-right">
+          <button id="refresh-btn" class="el-btn el-btn-small">↻ Refresh</button>
+          <a href="/" class="el-btn el-btn-small el-btn-plain">Open Trading App</a>
+          <span id="admin-user-label" class="admin-badge">Admin</span>
+          <button id="logout-btn" class="el-btn el-btn-small el-btn-danger">Logout</button>
+        </div>
+      </header>
+
+      <main id="view-content" class="app-main"></main>
+    </div>
+  </div>
+
+  <div id="toast" class="el-toast hidden"></div>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+import {
+  getDb,
+  uid,
+  roundPrice,
+  mapUser,
+  mapTransaction,
+  mapKycDocument,
+  mapPosition,
+  createNotification
+} from '../db.mjs';
+import { marketState } from '../markets.mjs';
+import { calculatePositionPnl } from './trading.mjs';
+
+function requireAdmin(req, res, sendJson, authenticateRequest) {
+  const user = authenticateRequest(req);
+  if (!user) {
+    sendJson(res, 401, { error: 'Unauthorized' });
+    return null;
+  }
+  if ((user.role || '').toUpperCase() !== 'ADMIN') {
+    sendJson(res, 403, { error: 'Admin privileges required' });
+    return null;
+  }
+  return user;
+}
+
+export async function handleAdminRoutes(
+  req,
+  res,
+  { pathname, method, urlObj, sendJson, readJsonBody, authenticateRequest }
+) {
+  if (!pathname.startsWith('/api/admin')) return false;
+
+  const admin = requireAdmin(req, res, sendJson, authenticateRequest);
+  if (!admin) return true;
+
+  const db = getDb();
+
+  // 1. Dashboard Overview KPIs
+  if (method === 'GET' && pathname === '/api/admin/dashboard') {
+    const totalUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get()?.cnt || 0;
+    const verifiedUsers = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE kyc_status = 'VERIFIED'").get()?.cnt || 0;
+    const pendingKyc = db.prepare("SELECT COUNT(*) AS cnt FROM kyc_documents WHERE status = 'PENDING'").get()?.cnt || 0;
+    const openPositionsCount = db.prepare("SELECT COUNT(*) AS cnt FROM positions WHERE status = 'OPEN'").get()?.cnt || 0;
+    const closedTradesCount = db.prepare("SELECT COUNT(*) AS cnt FROM positions WHERE status = 'CLOSED'").get()?.cnt || 0;
+    const pendingTxCount = db.prepare("SELECT COUNT(*) AS cnt FROM transactions WHERE status = 'PENDING'").get()?.cnt || 0;
+    const openTicketsCount = db.prepare("SELECT COUNT(*) AS cnt FROM support_tickets WHERE status = 'OPEN'").get()?.cnt || 0;
+
+    const totalDeposits =
+      db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'DEPOSIT' AND status = 'SUCCESS' AND account_type = 'live'").get()?.s || 0;
+    const totalWithdrawals =
+      db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'WITHDRAWAL' AND status = 'SUCCESS' AND account_type = 'live'").get()?.s || 0;
+    const totalLiveBalance =
+      db.prepare("SELECT COALESCE(SUM(balance), 0) AS s FROM wallets WHERE account_type = 'live'").get()?.s || 0;
+
+    const recentTransactions = db
+      .prepare(`
+        SELECT t.*, u.email AS user_email, u.full_name AS user_name
+        FROM transactions t
+        LEFT JOIN users u ON u.id = t.user_id
+        ORDER BY t.created_at DESC
+        LIMIT 12
+      `)
+      .all();
+
+    const openPosRows = db
+      .prepare("SELECT * FROM positions WHERE status = 'OPEN' ORDER BY opened_at DESC LIMIT 20")
+      .all();
+    let totalFloatingPnl = 0;
+    for (const r of openPosRows) {
+      totalFloatingPnl += calculatePositionPnl(mapPosition(r));
+    }
+
+    sendJson(res, 200, {
+      kpis: {
+        totalUsers,
+        verifiedUsers,
+        pendingKyc,
+        openPositionsCount,
+        closedTradesCount,
+        pendingTxCount,
+        openTicketsCount,
+        totalDeposits: roundPrice(totalDeposits, 2),
+        totalWithdrawals: roundPrice(totalWithdrawals, 2),
+        netDeposits: roundPrice(totalDeposits - totalWithdrawals, 2),
+        totalLiveBalance: roundPrice(totalLiveBalance, 2),
+        totalFloatingPnl: roundPrice(totalFloatingPnl, 2)
+      },
+      recentTransactions
+    });
+    return true;
+  }
+
+  // 2. Users Management
+  if (method === 'GET' && pathname === '/api/admin/users') {
+    const q = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+    const rows = db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 100').all();
+    const users = rows
+      .map(mapUser)
+      .filter((u) => !q || u.email.toLowerCase().includes(q) || u.fullName.toLowerCase().includes(q))
+      .map((u) => {
+        const wallets = db.prepare('SELECT account_type, balance, locked_margin FROM wallets WHERE user_id = ?').all(u.id);
+        const demoWal = wallets.find((w) => w.account_type === 'demo');
+        const liveWal = wallets.find((w) => w.account_type === 'live');
+        return {
+          id: u.id,
+          email: u.email,
+          fullName: u.fullName,
+          phone: u.phone,
+          country: u.country,
+          role: u.role,
+          status: u.status,
+          kycStatus: u.kycStatus,
+          activeAccount: u.activeAccount,
+          demoBalance: roundPrice(demoWal?.balance || 0, 2),
+          liveBalance: roundPrice(liveWal?.balance || 0, 2),
+          createdAt: u.createdAt
+        };
+      });
+    sendJson(res, 200, { users });
+    return true;
+  }
+
+  const userPatchMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (method === 'PATCH' && userPatchMatch) {
+    const targetId = userPatchMatch[1];
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
+    if (!row) {
+      sendJson(res, 404, { error: 'User not found' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const nextStatus = ['ACTIVE', 'FROZEN'].includes(body.status) ? body.status : row.status || 'ACTIVE';
+    const nextKyc = ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED'].includes(body.kycStatus)
+      ? body.kycStatus
+      : row.kyc_status;
+    const nextRole = ['USER', 'ADMIN'].includes(body.role) ? body.role : row.role || 'USER';
+
+    db.prepare('UPDATE users SET status = ?, kyc_status = ?, role = ? WHERE id = ?').run(
+      nextStatus,
+      nextKyc,
+      nextRole,
+      targetId
+    );
+
+    if (body.adjustLiveBalance !== undefined && Number.isFinite(Number(body.adjustLiveBalance))) {
+      const delta = roundPrice(Number(body.adjustLiveBalance), 2);
+      if (delta !== 0) {
+        const wal = db.prepare("SELECT id, balance FROM wallets WHERE user_id = ? AND account_type = 'live'").get(targetId);
+        if (wal) {
+          db.prepare('UPDATE wallets SET balance = ? WHERE id = ?').run(roundPrice(Math.max(0, wal.balance + delta), 2), wal.id);
+          db.prepare(`
+            INSERT INTO transactions (id, user_id, wallet_id, account_type, type, method, amount, status, reference_id, created_at)
+            VALUES (?, ?, ?, 'live', ?, 'Admin Adjustment', ?, 'SUCCESS', ?, ?)
+          `).run(uid('txn'), targetId, wal.id, delta >= 0 ? 'DEPOSIT' : 'WITHDRAWAL', Math.abs(delta), uid('ADM'), new Date().toISOString());
+        }
+      }
+    }
+
+    const updated = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(targetId));
+    sendJson(res, 200, {
+      user: {
+        id: updated.id,
+        email: updated.email,
+        fullName: updated.fullName,
+        role: updated.role,
+        status: updated.status,
+        kycStatus: updated.kycStatus
+      }
+    });
+    return true;
+  }
+
+  // 3. Transactions Management (Deposits & Withdrawals)
+  if (method === 'GET' && pathname === '/api/admin/transactions') {
+    const statusFilter = String(urlObj.searchParams.get('status') || '').toUpperCase();
+    const rows = db
+      .prepare(`
+        SELECT t.*, u.email AS user_email, u.full_name AS user_name
+        FROM transactions t
+        LEFT JOIN users u ON u.id = t.user_id
+        ORDER BY t.created_at DESC
+        LIMIT 100
+      `)
+      .all()
+      .filter((r) => !statusFilter || r.status === statusFilter);
+    sendJson(res, 200, { transactions: rows });
+    return true;
+  }
+
+  const txMatch = pathname.match(/^\/api\/admin\/transactions\/([^/]+)\/(approve|reject)$/);
+  if (method === 'POST' && txMatch) {
+    const [, txId, action] = txMatch;
+    const txRow = db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
+    if (!txRow) {
+      sendJson(res, 404, { error: 'Transaction not found' });
+      return true;
+    }
+    if (txRow.status !== 'PENDING') {
+      sendJson(res, 400, { error: `Transaction already ${txRow.status}` });
+      return true;
+    }
+
+    db.exec('BEGIN');
+    try {
+      if (action === 'approve') {
+        db.prepare("UPDATE transactions SET status = 'SUCCESS' WHERE id = ?").run(txId);
+        if (txRow.type === 'DEPOSIT') {
+          db.prepare('UPDATE wallets SET balance = balance + ? WHERE id = ?').run(txRow.amount, txRow.wallet_id);
+        }
+        createNotification(
+          txRow.user_id,
+          `${txRow.type === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} Approved`,
+          `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was approved.`,
+          'FUNDS'
+        );
+      } else {
+        db.prepare("UPDATE transactions SET status = 'REJECTED' WHERE id = ?").run(txId);
+        if (txRow.type === 'WITHDRAWAL') {
+          db.prepare('UPDATE wallets SET balance = balance + ? WHERE id = ?').run(txRow.amount, txRow.wallet_id);
+        }
+        createNotification(
+          txRow.user_id,
+          `${txRow.type === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} Rejected`,
+          `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was rejected.`,
+          'FUNDS'
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    const updated = mapTransaction(db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId));
+    sendJson(res, 200, { transaction: updated });
+    return true;
+  }
+
+  // 4. KYC Verification Queue
+  if (method === 'GET' && pathname === '/api/admin/kyc') {
+    const rows = db
+      .prepare(`
+        SELECT k.*, u.email AS user_email, u.full_name AS user_name
+        FROM kyc_documents k
+        LEFT JOIN users u ON u.id = k.user_id
+        ORDER BY k.created_at DESC
+        LIMIT 100
+      `)
+      .all();
+    sendJson(res, 200, { documents: rows });
+    return true;
+  }
+
+  const kycMatch = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/(verify|reject)$/);
+  if (method === 'POST' && kycMatch) {
+    const [, docId, action] = kycMatch;
+    const doc = db.prepare('SELECT * FROM kyc_documents WHERE id = ?').get(docId);
+    if (!doc) {
+      sendJson(res, 404, { error: 'KYC document not found' });
+      return true;
+    }
+    const nextStatus = action === 'verify' ? 'VERIFIED' : 'REJECTED';
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE kyc_documents SET status = ? WHERE id = ?').run(nextStatus, docId);
+      db.prepare('UPDATE users SET kyc_status = ? WHERE id = ?').run(nextStatus, doc.user_id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    createNotification(
+      doc.user_id,
+      `KYC ${nextStatus}`,
+      `Your ${doc.doc_type} document (${doc.doc_number}) has been ${nextStatus.toLowerCase()}.`,
+      'KYC'
+    );
+    sendJson(res, 200, { document: mapKycDocument(db.prepare('SELECT * FROM kyc_documents WHERE id = ?').get(docId)) });
+    return true;
+  }
+
+  // 5. Open Positions (Risk Monitor)
+  if (method === 'GET' && pathname === '/api/admin/positions') {
+    const rows = db
+      .prepare(`
+        SELECT p.*, u.email AS user_email
+        FROM positions p
+        LEFT JOIN users u ON u.id = p.user_id
+        WHERE p.status = 'OPEN'
+        ORDER BY p.opened_at DESC
+        LIMIT 100
+      `)
+      .all();
+    const positions = rows.map((r) => {
+      const pos = mapPosition(r);
+      const st = marketState[pos.symbol];
+      return {
+        ...pos,
+        userEmail: r.user_email,
+        currentPrice: st ? (pos.side === 'BUY' ? st.bid : st.ask) : pos.openPrice,
+        unrealizedPnl: calculatePositionPnl(pos)
+      };
+    });
+    sendJson(res, 200, { positions });
+    return true;
+  }
+
+  const closePosMatch = pathname.match(/^\/api\/admin\/positions\/([^/]+)\/close$/);
+  if (method === 'POST' && closePosMatch) {
+    const posId = closePosMatch[1];
+    const row = db.prepare("SELECT * FROM positions WHERE id = ? AND status = 'OPEN'").get(posId);
+    if (!row) {
+      sendJson(res, 404, { error: 'Open position not found' });
+      return true;
+    }
+    const pos = mapPosition(row);
+    const st = marketState[pos.symbol];
+    const closePrice = st ? (pos.side === 'BUY' ? st.bid : st.ask) : pos.openPrice;
+    const pnl = calculatePositionPnl(pos);
+    const closedAt = new Date().toISOString();
+
+    db.exec('BEGIN');
+    try {
+      db.prepare(`
+        UPDATE positions
+        SET status = 'CLOSED', close_price = ?, realized_pnl = ?, close_reason = 'ADMIN_FORCE', closed_at = ?
+        WHERE id = ?
+      `).run(closePrice, pnl, closedAt, posId);
+      db.prepare('UPDATE wallets SET balance = balance + ?, locked_margin = MAX(0, locked_margin - ?) WHERE user_id = ? AND account_type = ?').run(
+        pnl,
+        pos.margin || 0,
+        pos.userId,
+        pos.accountType
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    createNotification(pos.userId, `Position Force-Closed: ${pos.symbol}`, `Admin closed ${pos.side} ${pos.lots} lots at ${closePrice}.`, 'TRADE');
+    sendJson(res, 200, { ok: true, id: posId, closePrice, realizedPnl: pnl });
+    return true;
+  }
+
+  // 6. Support Tickets
+  if (method === 'GET' && pathname === '/api/admin/tickets') {
+    const rows = db
+      .prepare(`
+        SELECT s.*, u.email AS user_email, u.full_name AS user_name
+        FROM support_tickets s
+        LEFT JOIN users u ON u.id = s.user_id
+        ORDER BY s.created_at DESC
+        LIMIT 100
+      `)
+      .all();
+    sendJson(res, 200, { tickets: rows });
+    return true;
+  }
+
+  const ticketPatchMatch = pathname.match(/^\/api\/admin\/tickets\/([^/]+)$/);
+  if (method === 'PATCH' && ticketPatchMatch) {
+    const ticketId = ticketPatchMatch[1];
+    const row = db.prepare('SELECT * FROM support_tickets WHERE id = ?').get(ticketId);
+    if (!row) {
+      sendJson(res, 404, { error: 'Ticket not found' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const status = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'].includes(body.status) ? body.status : 'RESOLVED';
+    db.prepare('UPDATE support_tickets SET status = ? WHERE id = ?').run(status, ticketId);
+    createNotification(row.user_id, `Ticket Updated (#${ticketId})`, `Your support ticket "${row.subject}" is now ${status}.`, 'SUPPORT');
+    sendJson(res, 200, { ticket: db.prepare('SELECT * FROM support_tickets WHERE id = ?').get(ticketId) });
+    return true;
+  }
+
+  return false;
+}

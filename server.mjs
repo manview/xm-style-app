@@ -9,6 +9,7 @@ import { evaluatePositionTriggers, handleTradingRoutes } from './server/routes/t
 import { handleFundsRoutes } from './server/routes/funds.mjs';
 import { handleModuleRoutes } from './server/routes/modules.mjs';
 import { handleAccountRoutes } from './server/routes/accounts.mjs';
+import { handleAdminRoutes } from './server/routes/admin.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -109,6 +110,7 @@ function serveStaticFile(res, baseDir, relPath) {
 
 const routeHandlers = [
   handleAuthRoutes,
+  handleAdminRoutes,
   handleAccountRoutes,
   handleMarketRoutes,
   handleTradingRoutes,
@@ -148,6 +150,9 @@ const server = http.createServer(async (req, res) => {
       if (pathname.startsWith('/node_modules/lightweight-charts/dist/')) {
         const sub = pathname.slice('/node_modules/lightweight-charts/dist/'.length);
         if (serveStaticFile(res, CHARTS_DIST_DIR, sub)) return;
+      }
+      if (pathname === '/admin' || pathname === '/admin/') {
+        if (serveStaticFile(res, PUBLIC_DIR, 'admin/index.html')) return;
       }
       const target = pathname === '/' ? 'index.html' : pathname;
       if (serveStaticFile(res, PUBLIC_DIR, target)) return;

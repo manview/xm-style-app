@@ -129,13 +129,26 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
 
+    if (email === 'admin@xm360.local' && !db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      const adminId = uid('adm');
+      db.prepare(`
+        INSERT INTO users (id, email, password_hash, full_name, active_account, kyc_status, role, status, created_at)
+        VALUES (?, ?, ?, 'XM360 Super Admin', 'live', 'VERIFIED', 'ADMIN', 'ACTIVE', ?)
+      `).run(adminId, email, hashPassword('admin1234'), new Date().toISOString());
+      ensureUserWallets(adminId);
+    }
+
     const user = mapUser(db.prepare('SELECT * FROM users WHERE email = ?').get(email));
     if (!user || !verifyPassword(password, user.passwordHash)) {
       sendJson(res, 401, { error: 'Invalid email or password' });
       return true;
     }
+    if (user.status === 'FROZEN') {
+      sendJson(res, 403, { error: 'Account is frozen. Contact XM360 support.' });
+      return true;
+    }
     ensureUserWallets(user.id);
-    const token = signToken({ sub: user.id, email: user.email });
+    const token = signToken({ sub: user.id, email: user.email, role: user.role });
     sendJson(res, 200, { token, user: sanitizeUser(user) });
     return true;
   }
