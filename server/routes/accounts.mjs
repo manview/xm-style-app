@@ -163,6 +163,28 @@ export async function handleAccountRoutes(
     return true;
   }
 
+  const nameMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/name$/);
+  if (method === 'PATCH' && nameMatch) {
+    const accId = nameMatch[1];
+    const body = await readJsonBody(req);
+    const nextName = String(body.name || '').trim().slice(0, 32);
+    if (!nextName) {
+      sendJson(res, 400, { error: 'Account name is required' });
+      return true;
+    }
+    const row = db
+      .prepare('SELECT * FROM trading_accounts WHERE id = ? AND user_id = ?')
+      .get(accId, user.id);
+    if (!row) {
+      sendJson(res, 404, { error: 'Trading account not found' });
+      return true;
+    }
+    db.prepare('UPDATE trading_accounts SET tier = ? WHERE id = ?').run(nextName, accId);
+    const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
+    sendJson(res, 200, { account: mapTradingAccount(updated) });
+    return true;
+  }
+
   const resetPwMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/reset-password$/);
   if (method === 'POST' && resetPwMatch) {
     const accId = resetPwMatch[1];

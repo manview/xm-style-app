@@ -1094,6 +1094,22 @@
     </div>
   </div>
 
+  <!-- Full-Screen Manage Sub-Screen Modal (Login Details, Passwords, Leverage, Name, Tx History) -->
+  <div id="manage-sub-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-fullscreen manage-sub-sheet">
+      <div class="modal-header manage-sub-header">
+        <button id="manage-sub-back" class="icon-circle-btn" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+        <button id="manage-sub-close" class="icon-circle-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="manage-sub-body" class="modal-scroll-body manage-sub-body"></div>
+      <div id="manage-sub-footer" class="manage-sub-footer hidden"></div>
+    </div>
+  </div>
+
   <!-- Quick Symbol Picker Modal -->
   <div id="symbol-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet">
