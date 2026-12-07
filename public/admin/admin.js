@@ -297,6 +297,14 @@ async function openUserDetail(container, userId) {
       <div class="el-card-body">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
           <div>
+            <label style="font-size:12px;color:#606266;">Email / Gmail *</label>
+            <input id="edit-email" class="el-input" style="width:100%" type="email" value="${u.email}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Set New Password (leave blank to keep)</label>
+            <input id="edit-password" class="el-input" style="width:100%" type="text" placeholder="Enter new password" />
+          </div>
+          <div>
             <label style="font-size:12px;color:#606266;">Live Wallet Balance ($)</label>
             <input id="edit-live-bal" class="el-input" style="width:100%;font-weight:700;" type="number" step="0.01" value="${live.balance}" />
           </div>
@@ -309,8 +317,11 @@ async function openUserDetail(container, userId) {
             <input id="edit-fullname" class="el-input" style="width:100%" value="${u.fullName}" />
           </div>
           <div>
-            <label style="font-size:12px;color:#606266;">Phone</label>
-            <input id="edit-phone" class="el-input" style="width:100%" value="${u.phone || ''}" />
+            <label style="font-size:12px;color:#606266;">Phone / Country</label>
+            <div style="display:flex;gap:6px;">
+              <input id="edit-phone" class="el-input" style="width:68%" value="${u.phone || ''}" placeholder="Phone" />
+              <input id="edit-country" class="el-input" style="width:32%" value="${u.country || 'IN'}" placeholder="IN" />
+            </div>
           </div>
           <div>
             <label style="font-size:12px;color:#606266;">KYC Status</label>
@@ -322,14 +333,23 @@ async function openUserDetail(container, userId) {
             </select>
           </div>
           <div>
-            <label style="font-size:12px;color:#606266;">Account Status</label>
-            <select id="edit-status" class="el-input" style="width:100%">
-              <option value="ACTIVE" ${u.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
-              <option value="FROZEN" ${u.status === 'FROZEN' ? 'selected' : ''}>FROZEN</option>
-            </select>
+            <label style="font-size:12px;color:#606266;">Status / Role</label>
+            <div style="display:flex;gap:6px;">
+              <select id="edit-status" class="el-input" style="width:55%">
+                <option value="ACTIVE" ${u.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+                <option value="FROZEN" ${u.status === 'FROZEN' ? 'selected' : ''}>FROZEN</option>
+              </select>
+              <select id="edit-role" class="el-input" style="width:45%">
+                <option value="USER" ${u.role === 'USER' ? 'selected' : ''}>USER</option>
+                <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
+              </select>
+            </div>
           </div>
         </div>
-        <button id="save-user-edit" class="el-btn el-btn-primary">Save User & Wallet Balances</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="save-user-edit" class="el-btn el-btn-primary">Save All User Changes</button>
+          <button id="copy-user-creds" class="el-btn">Copy Email + Password</button>
+        </div>
       </div>
     </div>
 
@@ -384,19 +404,36 @@ async function openUserDetail(container, userId) {
   `;
 
   $('back-to-users').onclick = () => renderUsers(container);
+  $('copy-user-creds').onclick = async () => {
+    const email = $('edit-email').value.trim();
+    const pw = $('edit-password').value.trim() || '(unchanged)';
+    const txt = `Login Email: ${email}\nPassword: ${pw}`;
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch {
+      // ignore
+    }
+    showToast(`Copied: ${email}`);
+  };
   $('save-user-edit').onclick = async () => {
+    const payload = {
+      email: $('edit-email').value.trim(),
+      setLiveBalance: Number($('edit-live-bal').value),
+      setDemoBalance: Number($('edit-demo-bal').value),
+      fullName: $('edit-fullname').value.trim(),
+      phone: $('edit-phone').value.trim(),
+      country: $('edit-country').value.trim(),
+      kycStatus: $('edit-kyc').value,
+      status: $('edit-status').value,
+      role: $('edit-role').value
+    };
+    const newPw = $('edit-password').value.trim();
+    if (newPw) payload.newPassword = newPw;
     await api(`/api/admin/users/${u.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        setLiveBalance: Number($('edit-live-bal').value),
-        setDemoBalance: Number($('edit-demo-bal').value),
-        fullName: $('edit-fullname').value.trim(),
-        phone: $('edit-phone').value.trim(),
-        kycStatus: $('edit-kyc').value,
-        status: $('edit-status').value
-      })
+      body: JSON.stringify(payload)
     });
-    showToast('User profile & wallet balances updated!');
+    showToast('User Email, Password, Profile & Balances saved!');
     openUserDetail(container, u.id);
   };
   container.querySelectorAll('[data-u-close]').forEach((b) => {

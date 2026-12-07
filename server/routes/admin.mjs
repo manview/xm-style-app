@@ -6,8 +6,10 @@ import {
   mapTransaction,
   mapKycDocument,
   mapPosition,
-  createNotification
+  createNotification,
+  ensureUserWallets
 } from '../db.mjs';
+import { hashPassword } from '../auth.mjs';
 import {
   INSTRUMENTS,
   marketState,
@@ -177,6 +179,48 @@ export async function handleAdminRoutes(
     return true;
   }
 
+  if (method === 'POST' && pathname === '/api/admin/users') {
+    const body = await readJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || 'xm123456');
+    const fullName = String(body.fullName || 'Trader').trim();
+    const phone = String(body.phone || '').trim();
+    const country = String(body.country || 'IN').trim().toUpperCase();
+    const kycStatus = ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED'].includes(body.kycStatus)
+      ? body.kycStatus
+      : 'VERIFIED';
+
+    if (!email || !email.includes('@') || password.length < 4) {
+      sendJson(res, 400, { error: 'Valid email and password (min 4 chars) required' });
+      return true;
+    }
+    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      sendJson(res, 409, { error: 'Email already exists' });
+      return true;
+    }
+    const id = uid('usr');
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO users (id, email, password_hash, full_name, phone, country, active_account, kyc_status, role, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'live', ?, 'USER', 'ACTIVE', ?)
+    `).run(id, email, hashPassword(password), fullName, phone, country, kycStatus, now);
+    ensureUserWallets(id);
+    if (Number.isFinite(Number(body.liveBalance)) && Number(body.liveBalance) >= 0) {
+      db.prepare("UPDATE wallets SET balance = ? WHERE user_id = ? AND account_type = 'live'").run(
+        roundPrice(Number(body.liveBalance), 2),
+        id
+      );
+    }
+    if (Number.isFinite(Number(body.demoBalance)) && Number(body.demoBalance) >= 0) {
+      db.prepare("UPDATE wallets SET balance = ? WHERE user_id = ? AND account_type = 'demo'").run(
+        roundPrice(Number(body.demoBalance), 2),
+        id
+      );
+    }
+    sendJson(res, 201, { user: { id, email, fullName, phone, country, kycStatus } });
+    return true;
+  }
+
   const userPatchMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
   if (method === 'PATCH' && userPatchMatch) {
     const targetId = userPatchMatch[1];
@@ -193,15 +237,38 @@ export async function handleAdminRoutes(
     const nextRole = ['USER', 'ADMIN'].includes(body.role) ? body.role : row.role || 'USER';
     const nextName = body.fullName !== undefined ? String(body.fullName).trim() || row.full_name : row.full_name;
     const nextPhone = body.phone !== undefined ? String(body.phone).trim() : row.phone || '';
+    const nextCountry = body.country !== undefined ? String(body.country).trim().toUpperCase().slice(0, 8) || 'IN' : row.country || 'IN';
 
-    db.prepare('UPDATE users SET status = ?, kyc_status = ?, role = ?, full_name = ?, phone = ? WHERE id = ?').run(
-      nextStatus,
-      nextKyc,
-      nextRole,
-      nextName,
-      nextPhone,
-      targetId
-    );
+    let nextEmail = row.email;
+    if (body.email !== undefined) {
+      const candidate = String(body.email).trim().toLowerCase();
+      if (!candidate || !candidate.includes('@')) {
+        sendJson(res, 400, { error: 'Valid email / Gmail is required' });
+        return true;
+      }
+      const dup = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(candidate, targetId);
+      if (dup) {
+        sendJson(res, 409, { error: 'Another user already uses this email' });
+        return true;
+      }
+      nextEmail = candidate;
+    }
+
+    let nextPasswordHash = row.password_hash;
+    if (body.newPassword !== undefined && String(body.newPassword).trim() !== '') {
+      const pw = String(body.newPassword);
+      if (pw.length < 4) {
+        sendJson(res, 400, { error: 'New password must be at least 4 characters' });
+        return true;
+      }
+      nextPasswordHash = hashPassword(pw);
+    }
+
+    db.prepare(`
+      UPDATE users
+      SET email = ?, password_hash = ?, status = ?, kyc_status = ?, role = ?, full_name = ?, phone = ?, country = ?
+      WHERE id = ?
+    `).run(nextEmail, nextPasswordHash, nextStatus, nextKyc, nextRole, nextName, nextPhone, nextCountry, targetId);
 
     const setExactBalance = (accountType, nextVal) => {
       const targetBal = roundPrice(Math.max(0, Number(nextVal)), 2);
