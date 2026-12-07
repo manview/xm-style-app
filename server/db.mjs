@@ -307,6 +307,28 @@ function createSchema(db) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS seo_keywords (
+      id TEXT PRIMARY KEY,
+      keyword TEXT UNIQUE NOT NULL,
+      target_url TEXT NOT NULL DEFAULT '/',
+      search_volume INTEGER NOT NULL DEFAULT 0,
+      difficulty INTEGER NOT NULL DEFAULT 0,
+      current_rank INTEGER,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_audits (
+      id TEXT PRIMARY KEY,
+      url TEXT NOT NULL,
+      score INTEGER NOT NULL,
+      title TEXT,
+      description TEXT,
+      h1_count INTEGER NOT NULL DEFAULT 0,
+      issues_json TEXT,
+      load_ms INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trading_accounts_user ON trading_accounts(user_id, account_type);
     CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);

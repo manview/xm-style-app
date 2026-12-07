@@ -10,6 +10,7 @@ import { handleFundsRoutes } from './server/routes/funds.mjs';
 import { handleModuleRoutes } from './server/routes/modules.mjs';
 import { handleAccountRoutes } from './server/routes/accounts.mjs';
 import { handleAdminRoutes } from './server/routes/admin.mjs';
+import { handleSeoRoutes } from './server/routes/seo.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -110,6 +111,7 @@ function serveStaticFile(res, baseDir, relPath) {
 
 const routeHandlers = [
   handleAuthRoutes,
+  handleSeoRoutes,
   handleAdminRoutes,
   handleAccountRoutes,
   handleMarketRoutes,
