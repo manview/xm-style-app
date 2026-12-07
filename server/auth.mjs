@@ -133,7 +133,7 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       const adminId = uid('adm');
       db.prepare(`
         INSERT INTO users (id, email, password_hash, full_name, active_account, kyc_status, role, status, created_at)
-        VALUES (?, ?, ?, 'XM360 Super Admin', 'live', 'VERIFIED', 'ADMIN', 'ACTIVE', ?)
+        VALUES (?, ?, ?, 'Aurelia Fx Super Admin', 'live', 'VERIFIED', 'ADMIN', 'ACTIVE', ?)
       `).run(adminId, email, hashPassword('admin1234'), new Date().toISOString());
       ensureUserWallets(adminId);
     }
@@ -144,7 +144,7 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       return true;
     }
     if (user.status === 'FROZEN') {
-      sendJson(res, 403, { error: 'Account is frozen. Contact XM360 support.' });
+      sendJson(res, 403, { error: 'Account is frozen. Contact Aurelia Fx support.' });
       return true;
     }
     ensureUserWallets(user.id);

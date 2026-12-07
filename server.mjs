@@ -185,5 +185,5 @@ const server = http.createServer(async (req, res) => {
 setupWebSocket(server, evaluatePositionTriggers);
 
 server.listen(PORT, HOST, () => {
-  console.log(`XM360 Backend listening at http://${HOST}:${PORT}`);
+  console.log(`Aurelia Fx Backend listening at http://${HOST}:${PORT}`);
 });

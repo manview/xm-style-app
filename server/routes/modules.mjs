@@ -72,7 +72,7 @@ const COMPETITIONS_DATA = {
   contests: [
     {
       id: 'cmp_gold_rush',
-      title: 'XM360 Gold Rush Weekly',
+      title: 'Aurelia Fx Gold Rush Weekly',
       prizePool: 25000,
       currency: 'USD',
       participants: 1842,

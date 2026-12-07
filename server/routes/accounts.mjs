@@ -65,7 +65,7 @@ export async function handleAccountRoutes(
 
     const id = uid('acc');
     const accountNumber = String(10000000 + Math.floor(Math.random() * 89999999));
-    const serverName = accountType === 'demo' ? 'XMGlobal-MT5 Demo' : 'XMGlobal-MT5 4';
+    const serverName = accountType === 'demo' ? 'AureliaFx-MT5 Demo' : 'AureliaFx-MT5 4';
     const createdAt = new Date().toISOString();
 
     db.prepare(`

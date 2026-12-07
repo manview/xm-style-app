@@ -231,7 +231,7 @@ function createSchema(db) {
       tier TEXT NOT NULL DEFAULT 'Standard',
       currency TEXT NOT NULL DEFAULT 'USD',
       leverage INTEGER NOT NULL DEFAULT 500,
-      server_name TEXT NOT NULL DEFAULT 'XMGlobal-MT5 4',
+      server_name TEXT NOT NULL DEFAULT 'AureliaFx-MT5 4',
       is_active INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
@@ -629,8 +629,8 @@ export function ensureUserTradingAccounts(userId) {
       id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, is_active, created_at
     ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?)
   `);
-  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, 'XMGlobal-MT5 Demo', 1, now);
-  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, 'XMGlobal-MT5 4', 0, now);
+  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, 'AureliaFx-MT5 Demo', 1, now);
+  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, 'AureliaFx-MT5 4', 0, now);
   return db
     .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
     .all(userId);

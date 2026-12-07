@@ -1,6 +1,6 @@
 {
-  "name": "XM — Multi-Asset Trading Terminal",
-  "short_name": "XM",
+  "name": "Aurelia Fx — Multi-Asset Trading Terminal",
+  "short_name": "Aurelia Fx",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
