@@ -4664,3 +4664,52 @@ body.theme-light .txh-pill.active {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ==================== FUNDING OPTIONS POLISH ==================== */
+.funding-options-card .manage-setting-row {
+  padding: 13px 14px;
+}
+.funding-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.funding-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+.funding-icon-badge.deposit {
+  background: rgba(47, 189, 133, 0.14);
+  color: #2fbd85;
+}
+.funding-icon-badge.withdraw {
+  background: rgba(225, 29, 72, 0.14);
+  color: #fb7185;
+}
+.funding-icon-badge.transfer {
+  background: rgba(59, 130, 246, 0.14);
+  color: #60a5fa;
+}
+.funding-icon-badge.history {
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+}
+.funding-icon-badge.local {
+  background: rgba(14, 165, 233, 0.14);
+  color: #38bdf8;
+}
+.funding-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted, #8e9bb0);
+  opacity: 0.85;
+}
