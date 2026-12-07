@@ -4383,3 +4383,81 @@ body.theme-light .txh-pill.active {
   border-radius: 50%;
   border: 2px solid rgba(148, 163, 184, 0.22);
 }
+
+/* ==================== CREATE TRADING ACCOUNT WIZARD ==================== */
+.create-acct-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px 10px;
+}
+.create-acct-progress-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+.create-acct-progress-fill {
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+  background: #2f7df6;
+  transition: width 0.25s ease;
+}
+.create-acct-cards {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.create-acct-card {
+  text-align: left;
+  width: 100%;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(148, 163, 184, 0.22);
+  background: rgba(148, 163, 184, 0.08);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.create-acct-card.selected {
+  border-color: #2f7df6;
+  background: rgba(47, 125, 246, 0.08);
+}
+.create-acct-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.create-acct-type-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+.create-acct-type-title.real {
+  color: #16c784;
+}
+.create-acct-type-title.demo {
+  color: #f59e0b;
+}
+.create-acct-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.create-acct-pill.real {
+  color: #16c784;
+  border: 1px solid rgba(22, 199, 132, 0.55);
+  background: rgba(22, 199, 132, 0.08);
+}
+.create-acct-pill.demo {
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.08);
+}
+.create-acct-card-desc {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted, #94a3b8);
+}

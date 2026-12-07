@@ -25,6 +25,7 @@ function mapTradingAccount(row) {
     masterPassword: row.master_password || '',
     investorPassword: row.investor_password || '',
     mt5BridgeId: row.mt5_bridge_id || '',
+    balance: Number(row.balance ?? 0),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at
   };
@@ -73,11 +74,15 @@ export async function handleAccountRoutes(
   if (method === 'POST' && pathname === '/api/accounts') {
     const body = await readJsonBody(req);
     const accountType = body.accountType === 'live' ? 'live' : 'demo';
-    const tier = ALLOWED_TIERS.includes(body.tier) ? body.tier : 'Standard';
+    const customName = typeof body.name === 'string' ? body.name.trim().slice(0, 32) : '';
+    const tier = customName || (ALLOWED_TIERS.includes(body.tier) ? body.tier : 'Standard');
     const leverage = ALLOWED_LEVERAGES.includes(Number(body.leverage)) ? Number(body.leverage) : 500;
     const currency = ['USD', 'EUR', 'GBP'].includes(String(body.currency || '').toUpperCase())
       ? String(body.currency).toUpperCase()
       : 'USD';
+    const initialBalance = accountType === 'demo'
+      ? Math.max(0, Math.min(1000000, Number(body.initialBalance ?? 10000) || 10000))
+      : 0;
 
     const countRow = db
       .prepare('SELECT COUNT(*) AS cnt FROM trading_accounts WHERE user_id = ?')
@@ -125,9 +130,9 @@ export async function handleAccountRoutes(
 
     db.prepare(`
       INSERT INTO trading_accounts (
-        id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, mt5_bridge_id, is_active, created_at
-      ) VALUES (?, ?, ?, ?, 'MT5', ?, ?, ?, ?, ?, ?, ?, 0, ?)
-    `).run(id, user.id, accountNumber, accountType, tier, currency, leverage, serverName, masterPassword, investorPassword, mt5BridgeId, createdAt);
+        id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, mt5_bridge_id, balance, is_active, created_at
+      ) VALUES (?, ?, ?, ?, 'MT5', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(id, user.id, accountNumber, accountType, tier, currency, leverage, serverName, masterPassword, investorPassword, mt5BridgeId, initialBalance, createdAt);
 
     createNotification(
       user.id,
@@ -243,9 +248,24 @@ export async function handleAccountRoutes(
     }
     db.exec('BEGIN');
     try {
+      const walletRow = db
+        .prepare('SELECT balance FROM wallets WHERE user_id = ? AND account_type = ?')
+        .get(user.id, row.account_type);
+      const prevActive = db
+        .prepare('SELECT * FROM trading_accounts WHERE user_id = ? AND account_type = ? AND is_active = 1')
+        .get(user.id, row.account_type);
+      if (prevActive && prevActive.id !== row.id && walletRow) {
+        db.prepare('UPDATE trading_accounts SET balance = ? WHERE id = ?').run(Number(walletRow.balance ?? 0), prevActive.id);
+      }
+
       db.prepare('UPDATE trading_accounts SET is_active = 0 WHERE user_id = ?').run(user.id);
       db.prepare('UPDATE trading_accounts SET is_active = 1 WHERE id = ?').run(accId);
       db.prepare('UPDATE users SET active_account = ? WHERE id = ?').run(row.account_type, user.id);
+
+      if (walletRow) {
+        db.prepare('UPDATE wallets SET balance = ? WHERE user_id = ? AND account_type = ?')
+          .run(Number(row.balance ?? 0), user.id, row.account_type);
+      }
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -253,6 +273,91 @@ export async function handleAccountRoutes(
     }
     const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
     sendJson(res, 200, { account: mapTradingAccount(updated), activeAccount: row.account_type });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/accounts/transfer') {
+    const body = await readJsonBody(req);
+    const fromId = String(body.fromAccountId || '').trim();
+    const toId = String(body.toAccountId || '').trim();
+    const amount = Number(body.amount);
+
+    if (!fromId || !toId || fromId === toId) {
+      sendJson(res, 400, { error: 'Please select two different trading accounts' });
+      return true;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      sendJson(res, 400, { error: 'Transfer amount must be greater than zero' });
+      return true;
+    }
+
+    const fromAcc = db.prepare('SELECT * FROM trading_accounts WHERE id = ? AND user_id = ?').get(fromId, user.id);
+    const toAcc = db.prepare('SELECT * FROM trading_accounts WHERE id = ? AND user_id = ?').get(toId, user.id);
+    if (!fromAcc || !toAcc) {
+      sendJson(res, 404, { error: 'Source or destination account not found' });
+      return true;
+    }
+    if (fromAcc.account_type !== toAcc.account_type) {
+      sendJson(res, 400, { error: 'Internal transfers are allowed between same account types (Real→Real or Demo→Demo)' });
+      return true;
+    }
+
+    const walletRow = db
+      .prepare('SELECT id, balance FROM wallets WHERE user_id = ? AND account_type = ?')
+      .get(user.id, fromAcc.account_type);
+    const getEffectiveBal = (acc) => {
+      if (acc.is_active && walletRow) {
+        return Number(walletRow.balance ?? 0);
+      }
+      return Number(acc.balance ?? 0);
+    };
+
+    const fromBal = getEffectiveBal(fromAcc);
+    const toBal = getEffectiveBal(toAcc);
+    if (fromBal < amount) {
+      sendJson(res, 400, { error: `Insufficient balance in #${fromAcc.account_number}` });
+      return true;
+    }
+
+    const nextFrom = Number((fromBal - amount).toFixed(2));
+    const nextTo = Number((toBal + amount).toFixed(2));
+    const now = new Date().toISOString();
+
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE trading_accounts SET balance = ? WHERE id = ?').run(nextFrom, fromId);
+      db.prepare('UPDATE trading_accounts SET balance = ? WHERE id = ?').run(nextTo, toId);
+      if (walletRow) {
+        if (fromAcc.is_active) {
+          db.prepare('UPDATE wallets SET balance = ? WHERE user_id = ? AND account_type = ?')
+            .run(nextFrom, user.id, fromAcc.account_type);
+        } else if (toAcc.is_active) {
+          db.prepare('UPDATE wallets SET balance = ? WHERE user_id = ? AND account_type = ?')
+            .run(nextTo, user.id, toAcc.account_type);
+        }
+      }
+      db.prepare(`
+        INSERT INTO transactions (
+          id, user_id, wallet_id, account_type, type, method, amount, tx_hash, status, reference_id, created_at
+        ) VALUES (?, ?, ?, ?, 'INTERNAL_TRANSFER', 'INTERNAL', ?, ?, 'COMPLETED', ?, ?)
+      `).run(
+        uid('tx'),
+        user.id,
+        walletRow?.id || fromId,
+        fromAcc.account_type,
+        amount,
+        `${fromAcc.account_number}->${toAcc.account_number}`,
+        `INT-${fromAcc.account_number}-${toAcc.account_number}`,
+        now
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    const accounts = db.prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC').all(user.id);
+    sendJson(res, 200, { ok: true, accounts: accounts.map(mapTradingAccount) });
     return true;
   }
 

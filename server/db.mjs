@@ -417,6 +417,9 @@ function createSchema(db) {
   if (!hasAccCol('mt5_bridge_id')) {
     db.exec("ALTER TABLE trading_accounts ADD COLUMN mt5_bridge_id TEXT DEFAULT ''");
   }
+  if (!hasAccCol('balance')) {
+    db.exec("ALTER TABLE trading_accounts ADD COLUMN balance REAL DEFAULT 0");
+  }
 }
 
 function importLegacyJsonIfEmpty(db) {
@@ -665,6 +668,10 @@ export function ensureUserTradingAccounts(userId) {
     .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
     .all(userId);
   if (existing.length > 0) {
+    const walletRows = db.prepare('SELECT account_type, balance FROM wallets WHERE user_id = ?').all(userId);
+    const walletByType = Object.fromEntries(walletRows.map((w) => [w.account_type, Number(w.balance ?? 0)]));
+    const hasAnyDemoBal = existing.some((a) => a.account_type === 'demo' && Number(a.balance) > 0);
+    const hasAnyLiveBal = existing.some((a) => a.account_type === 'live' && Number(a.balance) > 0);
     for (const acc of existing) {
       if (!acc.master_password || !acc.investor_password) {
         const mp = acc.master_password || randMt5Password('Ax');
@@ -672,6 +679,20 @@ export function ensureUserTradingAccounts(userId) {
         db.prepare('UPDATE trading_accounts SET master_password = ?, investor_password = ? WHERE id = ?').run(mp, ip, acc.id);
         acc.master_password = mp;
         acc.investor_password = ip;
+      }
+      if (acc.account_type === 'demo' && !hasAnyDemoBal && (walletByType.demo ?? 0) > 0) {
+        const target = existing.find((a) => a.account_type === 'demo' && a.is_active) || existing.find((a) => a.account_type === 'demo');
+        if (target && target.id === acc.id) {
+          acc.balance = walletByType.demo;
+          db.prepare('UPDATE trading_accounts SET balance = ? WHERE id = ?').run(acc.balance, acc.id);
+        }
+      }
+      if (acc.account_type === 'live' && !hasAnyLiveBal && (walletByType.live ?? 0) > 0) {
+        const target = existing.find((a) => a.account_type === 'live' && a.is_active) || existing.find((a) => a.account_type === 'live');
+        if (target && target.id === acc.id) {
+          acc.balance = walletByType.live;
+          db.prepare('UPDATE trading_accounts SET balance = ? WHERE id = ?').run(acc.balance, acc.id);
+        }
       }
     }
     return existing;
@@ -682,11 +703,11 @@ export function ensureUserTradingAccounts(userId) {
   const randNum = () => String(10000000 + Math.floor(Math.random() * 89999999));
   const ins = db.prepare(`
     INSERT INTO trading_accounts (
-      id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, is_active, created_at
-    ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?, ?, ?)
+      id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, balance, is_active, created_at
+    ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?, ?, ?, ?)
   `);
-  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, cfg.serverDemo, randMt5Password('Ax'), randMt5Password('Ro'), 1, now);
-  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, cfg.serverLive, randMt5Password('Ax'), randMt5Password('Ro'), 0, now);
+  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, cfg.serverDemo, randMt5Password('Ax'), randMt5Password('Ro'), 10000, 1, now);
+  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, cfg.serverLive, randMt5Password('Ax'), randMt5Password('Ro'), 0, 0, now);
   return db
     .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
     .all(userId);

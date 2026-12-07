@@ -137,7 +137,7 @@
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
               </button>
-              <button id="hero-plus-btn" class="hero-plus-btn js-open-wallet" type="button" aria-label="Add Funds">
+              <button id="hero-plus-btn" class="hero-plus-btn" type="button" aria-label="Create Trading Account">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4">
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
@@ -897,11 +897,23 @@
               </select>
             </div>
             <div id="wallet-transfer-group" class="form-group hidden">
-              <label for="wallet-direction">Transfer Direction</label>
-              <select id="wallet-direction">
-                <option value="demo:live">Demo Account → Real Account</option>
-                <option value="live:demo">Real Account → Demo Account</option>
-              </select>
+              <div id="wallet-internal-accounts-wrap" class="hidden" style="display:grid;gap:10px;">
+                <div>
+                  <label for="wallet-transfer-from">From Account</label>
+                  <select id="wallet-transfer-from"></select>
+                </div>
+                <div>
+                  <label for="wallet-transfer-to">To Account</label>
+                  <select id="wallet-transfer-to"></select>
+                </div>
+              </div>
+              <div id="wallet-direction-wrap">
+                <label for="wallet-direction">Transfer Direction</label>
+                <select id="wallet-direction">
+                  <option value="demo:live">Demo Account → Real Account</option>
+                  <option value="live:demo">Real Account → Demo Account</option>
+                </select>
+              </div>
             </div>
 
             <!-- Withdraw: Bank Transfer Fields (Online Bank Transfer / IMPS) -->
@@ -1319,6 +1331,22 @@
       </div>
       <div id="account-sheet-list" class="account-sheet-list"></div>
       <button id="account-sheet-create-btn" class="btn-primary-full account-sheet-create" type="button">+ Create New Account</button>
+    </div>
+  </div>
+
+  <!-- Create Trading Account Wizard Modal -->
+  <div id="create-account-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-fullscreen manage-sub-sheet">
+      <div class="create-acct-header">
+        <div class="create-acct-progress-track">
+          <div id="create-acct-progress" class="create-acct-progress-fill"></div>
+        </div>
+        <button id="create-acct-close" class="icon-circle-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="create-acct-body" class="modal-scroll-body manage-sub-body"></div>
+      <div id="create-acct-footer" class="manage-sub-footer"></div>
     </div>
   </div>
 
