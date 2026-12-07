@@ -105,7 +105,11 @@ function serveStaticFile(res, baseDir, relPath) {
     return false;
   }
   const ext = path.extname(safePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  const isImmutableAsset = ['.woff', '.woff2', '.webp', '.png', '.svg', '.jpg', '.jpeg'].includes(ext);
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    'Cache-Control': isImmutableAsset ? 'public, max-age=604800' : 'no-cache'
+  });
   fs.createReadStream(safePath).pipe(res);
   return true;
 }
