@@ -150,6 +150,7 @@ async function renderView() {
     else if (currentView === 'analytics') await renderAnalytics(container);
     else if (currentView === 'seo') await renderOpenSeo(container);
     else if (currentView === 'feeds') await renderFeeds(container);
+    else if (currentView === 'payments') await renderPaymentConfigs(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -244,14 +245,13 @@ async function renderUsers(container, query = '') {
                 <td><span class="el-tag ${u.role === 'ADMIN' ? 'tag-primary' : 'tag-info'}">${u.role}</span></td>
                 <td>${tagHtml(u.kycStatus)}</td>
                 <td>${tagHtml(u.status)}</td>
-                <td>${fmtMoney(u.demoBalance)}</td>
-                <td>${fmtMoney(u.liveBalance)}</td>
+                <td><strong>${fmtMoney(u.demoBalance)}</strong></td>
+                <td><strong>${fmtMoney(u.liveBalance)}</strong></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="el-btn el-btn-small el-btn-primary" data-act="open-user" data-id="${u.id}">Open / Edit</button>
                   <button class="el-btn el-btn-small" data-act="toggle-freeze" data-id="${u.id}" data-status="${u.status}">
                     ${u.status === 'FROZEN' ? 'Unfreeze' : 'Freeze'}
                   </button>
-                  <button class="el-btn el-btn-small el-btn-success" data-act="verify-user" data-id="${u.id}">Verify KYC</button>
-                  <button class="el-btn el-btn-small el-btn-primary" data-act="credit-live" data-id="${u.id}">+$100 Live</button>
                 </td>
               </tr>
             `).join('')}
@@ -265,18 +265,152 @@ async function renderUsers(container, query = '') {
     btn.onclick = async () => {
       const id = btn.dataset.id;
       const act = btn.dataset.act;
+      if (act === 'open-user') {
+        return openUserDetail(container, id);
+      }
       if (act === 'toggle-freeze') {
         const next = btn.dataset.status === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
         await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
         showToast(`User ${next}`);
-      } else if (act === 'verify-user') {
-        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ kycStatus: 'VERIFIED' }) });
-        showToast('User KYC Verified');
-      } else if (act === 'credit-live') {
-        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ adjustLiveBalance: 100 }) });
-        showToast('Credited +$100 to Live wallet');
       }
       renderUsers(container, $('user-search').value.trim());
+    };
+  });
+}
+
+async function openUserDetail(container, userId) {
+  const data = await api(`/api/admin/users/${userId}`);
+  const u = data.user;
+  const demo = data.wallets.demo;
+  const live = data.wallets.live;
+
+  container.innerHTML = `
+    <div style="margin-bottom:12px;">
+      <button id="back-to-users" class="el-btn el-btn-small">← Back to Users</button>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header">
+        <h3>${u.fullName} <small style="color:#909399">(${u.email})</small></h3>
+        ${tagHtml(u.status)}
+      </div>
+      <div class="el-card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
+          <div>
+            <label style="font-size:12px;color:#606266;">Live Wallet Balance ($)</label>
+            <input id="edit-live-bal" class="el-input" style="width:100%;font-weight:700;" type="number" step="0.01" value="${live.balance}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Demo Wallet Balance ($)</label>
+            <input id="edit-demo-bal" class="el-input" style="width:100%;font-weight:700;" type="number" step="0.01" value="${demo.balance}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Full Name</label>
+            <input id="edit-fullname" class="el-input" style="width:100%" value="${u.fullName}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Phone</label>
+            <input id="edit-phone" class="el-input" style="width:100%" value="${u.phone || ''}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">KYC Status</label>
+            <select id="edit-kyc" class="el-input" style="width:100%">
+              <option value="VERIFIED" ${u.kycStatus === 'VERIFIED' ? 'selected' : ''}>VERIFIED</option>
+              <option value="PENDING" ${u.kycStatus === 'PENDING' ? 'selected' : ''}>PENDING</option>
+              <option value="UNVERIFIED" ${u.kycStatus === 'UNVERIFIED' ? 'selected' : ''}>UNVERIFIED</option>
+              <option value="REJECTED" ${u.kycStatus === 'REJECTED' ? 'selected' : ''}>REJECTED</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Account Status</label>
+            <select id="edit-status" class="el-input" style="width:100%">
+              <option value="ACTIVE" ${u.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+              <option value="FROZEN" ${u.status === 'FROZEN' ? 'selected' : ''}>FROZEN</option>
+            </select>
+          </div>
+        </div>
+        <button id="save-user-edit" class="el-btn el-btn-primary">Save User & Wallet Balances</button>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>User Positions (${data.positions.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Account</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Open</th><th>PnL</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${data.positions.length ? data.positions.map((p) => `
+              <tr>
+                <td>${p.accountType.toUpperCase()}</td>
+                <td><strong>${p.symbol}</strong></td>
+                <td><span class="el-tag ${p.side === 'BUY' ? 'tag-success' : 'tag-danger'}">${p.side}</span></td>
+                <td>${p.lots}</td>
+                <td>${p.openPrice}</td>
+                <td style="color:${(p.unrealizedPnl || 0) >= 0 ? '#67c23a' : '#f56c6c'};font-weight:700">${fmtMoney(p.unrealizedPnl)}</td>
+                <td>${tagHtml(p.status)}</td>
+                <td>${p.status === 'OPEN' ? `<button class="el-btn el-btn-small el-btn-danger" data-u-close="${p.id}">Force Close</button>` : '—'}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="8">No positions yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>User Transactions (${data.transactions.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Ref</th><th>Type</th><th>Method</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${data.transactions.length ? data.transactions.map((t) => `
+              <tr>
+                <td><code>${t.reference_id}</code></td>
+                <td>${t.type} (${t.account_type})</td>
+                <td>${t.method}</td>
+                <td><strong>${fmtMoney(t.amount)}</strong></td>
+                <td>${tagHtml(t.status)}</td>
+                <td>
+                  ${t.status === 'PENDING' ? `
+                    <button class="el-btn el-btn-small el-btn-success" data-u-tx="${t.id}" data-act="approve">Approve</button>
+                    <button class="el-btn el-btn-small el-btn-danger" data-u-tx="${t.id}" data-act="reject">Reject</button>
+                  ` : '—'}
+                </td>
+              </tr>
+            `).join('') : '<tr><td colspan="6">No transactions yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('back-to-users').onclick = () => renderUsers(container);
+  $('save-user-edit').onclick = async () => {
+    await api(`/api/admin/users/${u.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        setLiveBalance: Number($('edit-live-bal').value),
+        setDemoBalance: Number($('edit-demo-bal').value),
+        fullName: $('edit-fullname').value.trim(),
+        phone: $('edit-phone').value.trim(),
+        kycStatus: $('edit-kyc').value,
+        status: $('edit-status').value
+      })
+    });
+    showToast('User profile & wallet balances updated!');
+    openUserDetail(container, u.id);
+  };
+  container.querySelectorAll('[data-u-close]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/positions/${b.dataset.uClose}/close`, { method: 'POST', body: '{}' });
+      showToast('Position closed');
+      openUserDetail(container, u.id);
+    };
+  });
+  container.querySelectorAll('[data-u-tx]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/transactions/${b.dataset.uTx}/${b.dataset.act}`, { method: 'POST', body: '{}' });
+      showToast(`Transaction ${b.dataset.act}d`);
+      openUserDetail(container, u.id);
     };
   });
 }
@@ -804,6 +938,151 @@ async function renderFeeds(container) {
       await api(`/api/admin/feeds/${b.dataset.delFeed}`, { method: 'DELETE' });
       showToast('Feed removed');
       renderFeeds(container);
+    };
+  });
+}
+
+async function renderPaymentConfigs(container) {
+  const data = await api('/api/admin/payment-configs');
+  const configs = data.configs || [];
+
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header"><h3>Add / Edit Deposit Wallet Address or Payment Gateway</h3></div>
+      <div class="el-card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:12px;color:#606266;">Method Key *</label>
+            <input id="pay-key" class="el-input" style="width:100%" placeholder="USDT / UPI / IMPS / Binance Pay" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Display Title</label>
+            <input id="pay-title" class="el-input" style="width:100%" placeholder="USDT Deposit Wallet" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Type</label>
+            <select id="pay-type" class="el-input" style="width:100%">
+              <option value="CRYPTO">CRYPTO</option>
+              <option value="UPI">UPI</option>
+              <option value="BANK">BANK</option>
+              <option value="GATEWAY">GATEWAY (Razorpay/Stripe)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Network / Channel</label>
+            <input id="pay-network" class="el-input" style="width:100%" placeholder="TRC20 (Tron) / UPI" />
+          </div>
+          <div style="grid-column:span 2;">
+            <label style="font-size:12px;color:#606266;">Wallet Address / UPI ID / Bank Account *</label>
+            <input id="pay-address" class="el-input" style="width:100%" placeholder="Your TRC20 address, UPI ID, or Account Number" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Account / Payee Name</label>
+            <input id="pay-accname" class="el-input" style="width:100%" placeholder="Optional" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">IFSC / Min Deposit ($)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="pay-ifsc" class="el-input" style="width:55%" placeholder="IFSC" />
+              <input id="pay-min" class="el-input" style="width:45%" type="number" value="10" />
+            </div>
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Gateway API Key (Optional)</label>
+            <input id="pay-gw-key" class="el-input" style="width:100%" placeholder="rzp_live_... / pk_live_..." />
+          </div>
+          <div>
+            <label style="font-size:12px;color:#606266;">Gateway Secret (Optional)</label>
+            <input id="pay-gw-secret" class="el-input" style="width:100%" type="password" placeholder="Optional" />
+          </div>
+          <div style="grid-column:span 2;">
+            <label style="font-size:12px;color:#606266;">Deposit Instructions / Note</label>
+            <input id="pay-note" class="el-input" style="width:100%" placeholder="Instructions shown to user during deposit" />
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+            <input id="pay-enabled" type="checkbox" checked /> Enabled for Users
+          </label>
+          <button id="pay-save-btn" class="el-btn el-btn-primary">Save Payment Method</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Active Deposit Wallets & Gateways (${configs.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Method</th><th>Type</th><th>Address / UPI / Account</th><th>Gateway</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${configs.map((c) => `
+              <tr>
+                <td><strong>${c.method_key}</strong><br><small style="color:#909399">${c.title}</small></td>
+                <td><span class="el-tag tag-primary">${c.type}</span></td>
+                <td><code>${c.address}</code>${c.ifsc ? `<br><small>IFSC: ${c.ifsc}</small>` : ''}</td>
+                <td>${c.gateway_key ? '<span class="el-tag tag-success">Connected</span>' : '<span class="el-tag tag-info">Manual</span>'}</td>
+                <td>${c.enabled ? '<span class="el-tag tag-success">ENABLED</span>' : '<span class="el-tag tag-danger">DISABLED</span>'}</td>
+                <td style="display:flex;gap:6px;">
+                  <button class="el-btn el-btn-small el-btn-primary" data-edit-pay="${c.method_key}">Edit</button>
+                  <button class="el-btn el-btn-small el-btn-danger" data-del-pay="${c.id}">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('pay-save-btn').onclick = async () => {
+    const payload = {
+      methodKey: $('pay-key').value.trim(),
+      title: $('pay-title').value.trim(),
+      type: $('pay-type').value,
+      network: $('pay-network').value.trim(),
+      address: $('pay-address').value.trim(),
+      accountName: $('pay-accname').value.trim(),
+      ifsc: $('pay-ifsc').value.trim(),
+      minDeposit: Number($('pay-min').value) || 10,
+      gatewayKey: $('pay-gw-key').value.trim() || undefined,
+      gatewaySecret: $('pay-gw-secret').value.trim() || undefined,
+      note: $('pay-note').value.trim(),
+      enabled: $('pay-enabled').checked
+    };
+    if (!payload.methodKey || !payload.address) {
+      return showToast('Method Key and Wallet Address/UPI are required');
+    }
+    await api('/api/admin/payment-configs', { method: 'POST', body: JSON.stringify(payload) });
+    showToast(`Saved ${payload.methodKey} wallet/gateway!`);
+    renderPaymentConfigs(container);
+  };
+
+  container.querySelectorAll('[data-edit-pay]').forEach((b) => {
+    b.onclick = () => {
+      const c = configs.find((x) => x.method_key === b.dataset.editPay);
+      if (!c) return;
+      $('pay-key').value = c.method_key;
+      $('pay-title').value = c.title || '';
+      $('pay-type').value = c.type || 'CRYPTO';
+      $('pay-network').value = c.network || '';
+      $('pay-address').value = c.address || '';
+      $('pay-accname').value = c.account_name || '';
+      $('pay-ifsc').value = c.ifsc || '';
+      $('pay-min').value = c.min_deposit || 10;
+      $('pay-gw-key').value = c.gateway_key || '';
+      $('pay-gw-secret').value = c.gateway_secret || '';
+      $('pay-note').value = c.note || '';
+      $('pay-enabled').checked = Boolean(c.enabled);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Loaded ${c.method_key} into editor`);
+    };
+  });
+
+  container.querySelectorAll('[data-del-pay]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/payment-configs/${b.dataset.delPay}`, { method: 'DELETE' });
+      showToast('Payment method deleted');
+      renderPaymentConfigs(container);
     };
   });
 }
