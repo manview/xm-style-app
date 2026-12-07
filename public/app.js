@@ -797,6 +797,7 @@ function updateAccountMetrics() {
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
   $('hero-acct-label').textContent = `${meta.name} #${meta.id}`;
   $('hero-mode-badge').textContent = isLive ? 'Real' : 'Demo';
+  if ($('hero-tier-badge')) $('hero-tier-badge').textContent = isLive ? 'MT5 Live' : 'MT5 Demo';
   $('hero-account-card')?.classList.toggle('demo-theme', !isLive);
   const homeDepositLabel = $('home-btn-deposit')?.querySelector('span');
   if (homeDepositLabel) homeDepositLabel.textContent = isLive ? 'Deposit' : 'Set Balance';
