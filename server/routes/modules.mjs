@@ -389,7 +389,15 @@ export async function handleModuleRoutes(
   }
 
   if (method === 'GET' && pathname === '/api/competitions') {
-    sendJson(res, 200, COMPETITIONS_DATA);
+    const user = authenticateRequest(req);
+    let joinedIds = [];
+    if (user) {
+      joinedIds = getDb()
+        .prepare('SELECT competition_id FROM competition_entries WHERE user_id = ?')
+        .all(user.id)
+        .map((r) => r.competition_id);
+    }
+    sendJson(res, 200, { ...COMPETITIONS_DATA, joinedIds });
     return true;
   }
 
