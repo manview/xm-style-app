@@ -514,22 +514,8 @@
           </button>
         </div>
 
-        <!-- Sticky SELL / SPREAD / BUY Bar + Quick Lots & SL/TP -->
+        <!-- Sticky SELL / SPREAD / BUY Bar -->
         <div class="trade-ticket">
-          <div class="lot-quick-row">
-            <div class="lot-presets">
-              <button class="lot-chip" data-lot="0.01" type="button">0.01</button>
-              <button class="lot-chip active" data-lot="0.10" type="button">0.10</button>
-              <button class="lot-chip" data-lot="0.50" type="button">0.50</button>
-              <button class="lot-chip" data-lot="1.00" type="button">1.00</button>
-            </div>
-            <div class="sltp-inline">
-              <input id="order-lots" class="mini-num-input num" type="number" step="0.01" min="0.01" max="100" value="0.10" aria-label="Lots" />
-              <input id="order-sl" class="mini-num-input num" type="number" step="any" placeholder="SL" aria-label="Stop Loss" />
-              <input id="order-tp" class="mini-num-input num" type="number" step="any" placeholder="TP" aria-label="Take Profit" />
-            </div>
-          </div>
-
           <div class="sell-buy-bar">
             <button id="btn-sell" class="trade-exec-btn sell" type="button">
               <span class="exec-label">SELL</span>
@@ -1362,6 +1348,14 @@
         <button id="mt5-creds-close" class="icon-circle-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>
       </div>
       <div id="mt5-creds-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- XM 360 Order Ticket Bottom Sheet -->
+  <div id="order-ticket-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet ot-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div id="order-ticket-body" class="ot-body"></div>
     </div>
   </div>
 

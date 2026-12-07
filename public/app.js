@@ -1194,31 +1194,270 @@ function updateTradePrices() {
   $('trade-spread-pill').textContent = `${spread}`;
 }
 
-async function placeMarketOrder(side) {
-  const lots = Number($('order-lots').value) || 0.1;
-  const sl = $('order-sl')?.value ? Number($('order-sl').value) : null;
-  const tp = $('order-tp')?.value ? Number($('order-tp').value) : null;
+function openOrderTicketModal(side = 'BUY') {
+  const modal = $('order-ticket-modal');
+  const body = $('order-ticket-body');
+  if (!modal || !body) return;
 
-  try {
-    await api('/api/orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        symbol: state.activeSymbol,
-        side,
-        orderType: 'MARKET',
-        lots,
-        sl,
-        tp,
-      }),
+  const sym = state.activeSymbol || 'XAUUSD';
+  const tick = state.prices[sym] || {};
+  const digits = getDigits(sym);
+  const inst = (state.instruments || []).find((i) => i.symbol === sym) || {};
+  const contractSize = Number(inst.contractSize || (sym.includes('XAU') ? 100 : sym.includes('USD') && sym.length === 6 ? 100000 : 1));
+  const unitLabel = sym.includes('XAU') ? 'Troy Ounce(s)' : sym.includes('XAG') ? 'Ounce(s)' : 'Unit(s)';
+  const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
+  const leverage = parseInt(String(meta.leverage || '500'), 10) || 500;
+  const freeMargin = Number(state.wallet?.freeMargin ?? state.wallet?.balance ?? 0);
+
+  const curPrice = side === 'SELL' ? Number(tick.bid || tick.price || 0) : Number(tick.ask || tick.price || 0);
+  let sizeMode = 'lots'; // 'lots' | 'qty'
+  let lots = 0.01;
+  let pendingEnabled = false;
+  let pendingPrice = curPrice;
+  let gtcEnabled = true;
+  let tpslEnabled = false;
+  let tpslMode = 'price'; // 'price' | 'amount'
+  let tpVal = '';
+  let slVal = '';
+
+  const fmtPx = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(digits) : '--');
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const getUnits = () => Math.max(1, Math.round(lots * contractSize));
+  const getExecPrice = () => {
+    const live = state.prices[sym] || {};
+    const livePx = side === 'SELL' ? Number(live.bid || live.price || curPrice) : Number(live.ask || live.price || curPrice);
+    return pendingEnabled ? (Number(pendingPrice) || livePx) : livePx;
+  };
+
+  const render = () => {
+    const px = getExecPrice();
+    const liveTick = state.prices[sym] || {};
+    const livePx = side === 'SELL' ? Number(liveTick.bid || liveTick.price || curPrice) : Number(liveTick.ask || liveTick.price || curPrice);
+    const reqMargin = (lots * contractSize * (px || 1)) / leverage;
+    const pct = freeMargin > 0 ? Math.min(100, Math.round((reqMargin / freeMargin) * 100)) : (reqMargin > 0 ? 100 : 0);
+    const noMargin = reqMargin > freeMargin;
+    const isBuy = side === 'BUY';
+    const step = sizeMode === 'lots' ? 0.01 : 1;
+    const displaySize = sizeMode === 'lots' ? lots.toFixed(2) : String(getUnits());
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:center;">
+        <div class="ot-seg-wrap">
+          <button type="button" class="ot-seg-btn ${sizeMode === 'qty' ? 'active' : ''}" data-ot-mode="qty">Quantity</button>
+          <button type="button" class="ot-seg-btn ${sizeMode === 'lots' ? 'active' : ''}" data-ot-mode="lots">Lots</button>
+        </div>
+      </div>
+
+      <div class="ot-unit-pill">${sizeMode === 'lots' ? 'Lot(s)' : esc(unitLabel)}</div>
+
+      <div class="ot-stepper-row">
+        <button type="button" class="ot-circle-step" id="ot-size-minus">−</button>
+        <input id="ot-size-input" class="ot-size-input num" type="number" step="${step}" min="${step}" value="${displaySize}" />
+        <button type="button" class="ot-circle-step" id="ot-size-plus">+</button>
+      </div>
+
+      <div class="ot-margin-row">
+        <span>Required Margin <strong class="num" id="ot-req-margin">${fmtMoney(reqMargin)}</strong></span>
+        <div class="ot-margin-track"><div class="ot-margin-fill" style="width:${pct}%;background:${noMargin ? '#ef4444' : '#2fbd85'};"></div></div>
+        <span class="num">${freeMargin > 0 ? `${pct}%` : '0%'}</span>
+      </div>
+
+      ${noMargin ? `<div class="ot-margin-err">You don't have enough margin to place this order.</div>` : ''}
+
+      <div class="ot-card">
+        <div class="ot-card-row">
+          <span>${isBuy ? 'Buy' : 'Sell'} When Price is</span>
+          <button type="button" class="ot-switch ${pendingEnabled ? 'on' : ''}" id="ot-pending-switch" aria-label="Toggle Pending Price"></button>
+        </div>
+        ${pendingEnabled ? `
+          <div class="ot-card-sub">
+            <div class="xm-field-box" style="margin-bottom:0;">
+              <div class="xm-field-col">
+                <span class="xm-field-label">Price</span>
+                <input id="ot-pending-price" class="xm-field-input num" type="number" step="any" value="${fmtPx(pendingPrice)}" />
+              </div>
+              <button type="button" class="xm-field-icon-btn" id="ot-px-minus">−</button>
+              <button type="button" class="xm-field-icon-btn" id="ot-px-plus">+</button>
+            </div>
+            <div class="muted num" style="font-size:12px;">Current ${isBuy ? 'Buy' : 'Sell'} Price: <strong>${fmtPx(livePx)}</strong></div>
+            <div class="ot-card-row" style="padding:4px 0 0;">
+              <span>Good Until Cancelled</span>
+              <button type="button" class="ot-switch ${gtcEnabled ? 'on' : ''}" id="ot-gtc-switch" aria-label="Good Until Cancelled"></button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="ot-card">
+        <div class="ot-card-row">
+          <span>TP/SL</span>
+          <button type="button" class="ot-switch ${tpslEnabled ? 'on' : ''}" id="ot-tpsl-switch" aria-label="Toggle TP SL"></button>
+        </div>
+        ${tpslEnabled ? `
+          <div class="ot-card-sub">
+            <div class="ot-sub-seg">
+              <button type="button" class="${tpslMode === 'price' ? 'active' : ''}" data-ot-tpsl="price">Price</button>
+              <button type="button" class="${tpslMode === 'amount' ? 'active' : ''}" data-ot-tpsl="amount">Amount</button>
+            </div>
+            <div class="muted" style="font-size:12px;">Final amounts may differ from the input values.</div>
+            <div class="xm-field-box" style="margin-bottom:0;">
+              <div class="xm-field-col">
+                <input id="ot-tp-input" class="xm-field-input num" type="number" step="any" placeholder="${tpslMode === 'price' ? 'Take Profit Level' : 'Take Profit Amount ($)'}" value="${esc(tpVal)}" />
+              </div>
+            </div>
+            <div class="xm-field-box" style="margin-bottom:0;">
+              <div class="xm-field-col">
+                <input id="ot-sl-input" class="xm-field-input num" type="number" step="any" placeholder="${tpslMode === 'price' ? 'Stop Loss Level' : 'Stop Loss Amount ($)'}" value="${esc(slVal)}" />
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <button type="button" id="ot-submit-btn" class="ot-cta ${isBuy ? 'buy' : 'sell'}" ${noMargin ? 'disabled' : ''}>
+        <span>Place Order at <span class="num">${fmtPx(px)}</span></span>
+        <span>${isBuy ? '↗' : '↘'}</span>
+      </button>
+    `;
+
+    body.querySelectorAll('[data-ot-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        sizeMode = b.dataset.otMode;
+        render();
+      });
     });
-    showToast(`${side} ${lots.toFixed(2)} ${state.activeSymbol} executed`, 'success');
-    await Promise.all([loadPositions(), loadWallet()]);
-    updateAccountMetrics();
-    renderHomePortfolioPreview();
-    renderPositionsView();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
+
+    $('ot-size-minus')?.addEventListener('click', () => {
+      if (sizeMode === 'lots') {
+        lots = Math.max(0.01, Number((lots - 0.01).toFixed(2)));
+      } else {
+        const nextU = Math.max(1, getUnits() - 1);
+        lots = Math.max(0.01, Number((nextU / contractSize).toFixed(2)));
+      }
+      render();
+    });
+    $('ot-size-plus')?.addEventListener('click', () => {
+      if (sizeMode === 'lots') {
+        lots = Math.min(100, Number((lots + 0.01).toFixed(2)));
+      } else {
+        const nextU = getUnits() + 1;
+        lots = Math.min(100, Math.max(0.01, Number((nextU / contractSize).toFixed(2))));
+      }
+      render();
+    });
+    $('ot-size-input')?.addEventListener('change', (e) => {
+      const val = Number(e.target.value);
+      if (!Number.isFinite(val) || val <= 0) return render();
+      lots = sizeMode === 'lots'
+        ? Math.min(100, Math.max(0.01, Number(val.toFixed(2))))
+        : Math.min(100, Math.max(0.01, Number((val / contractSize).toFixed(2))));
+      render();
+    });
+
+    $('ot-pending-switch')?.addEventListener('click', () => {
+      pendingEnabled = !pendingEnabled;
+      if (pendingEnabled) pendingPrice = livePx;
+      render();
+    });
+    $('ot-gtc-switch')?.addEventListener('click', () => {
+      gtcEnabled = !gtcEnabled;
+      render();
+    });
+    $('ot-pending-price')?.addEventListener('input', (e) => {
+      pendingPrice = Number(e.target.value) || livePx;
+      const cta = $('ot-submit-btn');
+      if (cta) cta.querySelector('.num').textContent = fmtPx(pendingPrice);
+    });
+    const pxStep = digits <= 2 ? 0.1 : digits <= 3 ? 0.01 : 0.0005;
+    $('ot-px-minus')?.addEventListener('click', () => {
+      pendingPrice = Math.max(0.0001, Number((Number(pendingPrice || livePx) - pxStep).toFixed(digits)));
+      render();
+    });
+    $('ot-px-plus')?.addEventListener('click', () => {
+      pendingPrice = Number((Number(pendingPrice || livePx) + pxStep).toFixed(digits));
+      render();
+    });
+
+    $('ot-tpsl-switch')?.addEventListener('click', () => {
+      tpslEnabled = !tpslEnabled;
+      render();
+    });
+    body.querySelectorAll('[data-ot-tpsl]').forEach((b) => {
+      b.addEventListener('click', () => {
+        tpslMode = b.dataset.otTpsl;
+        tpVal = '';
+        slVal = '';
+        render();
+      });
+    });
+    $('ot-tp-input')?.addEventListener('input', (e) => { tpVal = e.target.value; });
+    $('ot-sl-input')?.addEventListener('input', (e) => { slVal = e.target.value; });
+
+    $('ot-submit-btn')?.addEventListener('click', async () => {
+      const btn = $('ot-submit-btn');
+      if (btn) btn.disabled = true;
+      const entryPx = getExecPrice();
+      let sl = null;
+      let tp = null;
+      if (tpslEnabled) {
+        const rawTp = tpVal !== '' ? Number(tpVal) : null;
+        const rawSl = slVal !== '' ? Number(slVal) : null;
+        if (tpslMode === 'price') {
+          tp = Number.isFinite(rawTp) && rawTp > 0 ? rawTp : null;
+          sl = Number.isFinite(rawSl) && rawSl > 0 ? rawSl : null;
+        } else {
+          const unitMove = lots * contractSize || 1;
+          if (Number.isFinite(rawTp) && rawTp > 0) {
+            tp = Number((isBuy ? entryPx + rawTp / unitMove : entryPx - rawTp / unitMove).toFixed(digits));
+          }
+          if (Number.isFinite(rawSl) && rawSl > 0) {
+            sl = Number((isBuy ? entryPx - rawSl / unitMove : entryPx + rawSl / unitMove).toFixed(digits));
+          }
+        }
+      }
+
+      const orderType = pendingEnabled
+        ? (isBuy ? (entryPx < livePx ? 'LIMIT' : 'STOP') : (entryPx > livePx ? 'LIMIT' : 'STOP'))
+        : 'MARKET';
+
+      try {
+        await api('/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            symbol: sym,
+            side,
+            orderType,
+            lots,
+            ...(pendingEnabled ? { triggerPrice: entryPx } : {}),
+            sl,
+            tp,
+          }),
+        });
+        modal.classList.add('hidden');
+        showToast(
+          pendingEnabled
+            ? `${side} ${orderType} ${lots.toFixed(2)} ${sym} @ ${fmtPx(entryPx)} placed`
+            : `${side} ${lots.toFixed(2)} ${sym} executed`,
+          'success'
+        );
+        await Promise.all([loadPositions(), loadOrders(), loadWallet()]);
+        updateAccountMetrics();
+        renderHomePortfolioPreview();
+        renderPositionsView();
+      } catch (err) {
+        showToast(err.message || 'Order failed', 'error');
+        if (btn) btn.disabled = false;
+      }
+    });
+  };
+
+  render();
+  modal.classList.remove('hidden');
+}
+
+function placeMarketOrder(side) {
+  openOrderTicketModal(side);
 }
 
 async function runTradeAiOverview() {
@@ -4768,11 +5007,8 @@ function openCreateAccountWizard(defaultType = 'live') {
     });
   });
 
-  document.querySelectorAll('.lot-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      $('order-lots').value = chip.dataset.lot;
-      document.querySelectorAll('.lot-chip').forEach((c) => c.classList.toggle('active', c === chip));
-    });
+  $('order-ticket-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('order-ticket-modal')) $('order-ticket-modal').classList.add('hidden');
   });
 
   $('btn-sell').addEventListener('click', () => placeMarketOrder('SELL'));
