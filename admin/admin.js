@@ -131,6 +131,7 @@ async function renderView() {
     else if (currentView === 'kyc') await renderKyc(container);
     else if (currentView === 'positions') await renderPositions(container);
     else if (currentView === 'tickets') await renderTickets(container);
+    else if (currentView === 'analytics') await renderAnalytics(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -418,6 +419,104 @@ async function renderTickets(container) {
       renderTickets(container);
     };
   });
+}
+
+async function renderAnalytics(container) {
+  const data = await api('/api/admin/analytics');
+  const f = data.funnel || {};
+  const pct = (n) => (f.totalUsers ? Math.round((n / f.totalUsers) * 100) : 0);
+
+  container.innerHTML = `
+    <div class="panel-group">
+      <div class="card-panel">
+        <div class="card-panel-icon icon-blue">👤</div>
+        <div class="card-panel-desc"><div class="card-panel-text">Registered</div><div class="card-panel-num">${f.totalUsers || 0}</div></div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-green">✅</div>
+        <div class="card-panel-desc"><div class="card-panel-text">KYC Verified (${pct(f.verifiedUsers)}%)</div><div class="card-panel-num">${f.verifiedUsers || 0}</div></div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-gold">💳</div>
+        <div class="card-panel-desc"><div class="card-panel-text">Funded (${pct(f.fundedUsers)}%)</div><div class="card-panel-num">${f.fundedUsers || 0}</div></div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-red">📈</div>
+        <div class="card-panel-desc"><div class="card-panel-text">Active Traders (${pct(f.activeTraders)}%)</div><div class="card-panel-num">${f.activeTraders || 0}</div></div>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>7-Day Deposits vs Withdrawals & Trade Volume</h3></div>
+      <div class="el-card-body">
+        <canvas id="analytics-chart" width="760" height="220" style="width:100%;max-height:220px;"></canvas>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Top Traded Instruments</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Symbol</th><th>Trades</th><th>Total Lots</th><th>Realized PnL</th></tr></thead>
+          <tbody>
+            ${data.topSymbols.length ? data.topSymbols.map((s) => `
+              <tr>
+                <td><strong>${s.symbol}</strong></td>
+                <td>${s.trades}</td>
+                <td>${Number(s.totalLots || 0).toFixed(2)}</td>
+                <td style="color:${s.totalPnl >= 0 ? '#67c23a' : '#f56c6c'};font-weight:700">${fmtMoney(s.totalPnl)}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="4">No trades recorded yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Live User Event Stream (${data.recentEvents.length})</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Event</th><th>User</th><th>Details</th><th>Time</th></tr></thead>
+          <tbody>
+            ${data.recentEvents.length ? data.recentEvents.map((e) => `
+              <tr>
+                <td><span class="el-tag tag-primary">${e.event_name}</span></td>
+                <td>${e.user_email || e.user_id || 'Guest'}</td>
+                <td><code>${e.meta_json || '—'}</code></td>
+                <td>${fmtDate(e.created_at)}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="4">No analytics events yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  // Draw lightweight 7-day bar chart
+  const canvas = document.getElementById('analytics-chart');
+  if (canvas && canvas.getContext) {
+    const ctx = canvas.getContext('2d');
+    const series = data.dailySeries || [];
+    const maxVal = Math.max(100, ...series.map((d) => Math.max(d.deposits, d.withdrawals)));
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const padL = 50, padB = 28, padT = 16;
+    const plotH = h - padB - padT;
+    const step = (w - padL - 20) / Math.max(1, series.length);
+    series.forEach((d, idx) => {
+      const x = padL + idx * step + 12;
+      const depH = (d.deposits / maxVal) * plotH;
+      const wdH = (d.withdrawals / maxVal) * plotH;
+      ctx.fillStyle = '#409EFF';
+      ctx.fillRect(x, padT + plotH - depH, 16, depH);
+      ctx.fillStyle = '#f56c6c';
+      ctx.fillRect(x + 20, padT + plotH - wdH, 16, wdH);
+      ctx.fillStyle = '#606266';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(d.day, x + 2, h - 8);
+    });
+  }
 }
 
 // Boot
