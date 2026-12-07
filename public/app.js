@@ -1659,7 +1659,7 @@ function renderWalletView() {
             <div class="tx-right">
               <div class="num ${isPlus ? 'pos-color' : ''}">${isPlus ? '+' : ''}${fmtMoney(tx.amount)}</div>
               <div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:3px;">
-                <span class="status-pill ${status.includes('fail') ? 'fail' : status.includes('pend') ? 'pending' : 'success'}">${tx.status || 'Success'}</span>
+                <span class="status-pill ${status.includes('fail') || status.includes('reject') || status.includes('cancel') ? 'fail' : status.includes('pend') ? 'pending' : 'success'}">${tx.status || 'Success'}</span>
                 ${
                   isPending
                     ? `<button class="status-pill success tx-action-btn" data-tx-action="approve" data-tx-id="${tx.id}" type="button" style="border:none;cursor:pointer;">Approve</button>
@@ -2679,7 +2679,8 @@ function updateProfileUi() {
     const kycStatus = String(state.user?.kycStatus || (state.user?.verified === false ? 'UNVERIFIED' : 'VERIFIED')).toUpperCase();
     const isVerified = kycStatus === 'VERIFIED' || kycStatus === 'DEMO';
     const isPending = kycStatus === 'PENDING';
-    verifBadge.textContent = isVerified ? 'Verified' : isPending ? 'Pending' : 'Unverified';
+    const isRejected = kycStatus === 'REJECTED';
+    verifBadge.textContent = isVerified ? 'Verified' : isPending ? 'Pending' : isRejected ? 'Rejected' : 'Unverified';
     verifBadge.className = `profile-verif-badge ${isVerified ? 'verified' : 'unverified'}`;
   }
 }
