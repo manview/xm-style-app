@@ -2393,14 +2393,23 @@ async function renderMoreContent() {
       })
       .join('')}</div>`;
     host.querySelectorAll('.copy-toggle-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.id;
-        if (state.copiedTraders.has(id)) {
-          state.copiedTraders.delete(id);
-          showToast('Stopped copying trader', 'info');
-        } else {
-          state.copiedTraders.add(id);
-          showToast('Strategy copy enabled', 'success');
+        try {
+          if (state.copiedTraders.has(id)) {
+            await api(`/api/social/follow/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            state.copiedTraders.delete(id);
+            showToast('Stopped copying trader', 'info');
+          } else {
+            await api('/api/social/follow', {
+              method: 'POST',
+              body: JSON.stringify({ leaderId: id, allocatedAmount: 250, lotMultiplier: 1.0 })
+            });
+            state.copiedTraders.add(id);
+            showToast('Strategy copy enabled & saved', 'success');
+          }
+        } catch (err) {
+          showToast(err.message || 'Copy trading update failed', 'error');
         }
         renderMoreContent();
       });
@@ -2410,14 +2419,14 @@ async function renderMoreContent() {
       host.innerHTML = '<div class="surface-card muted">Loading competitions...</div>';
       try {
         const res = await api('/api/competitions');
-        state.competitionsCache = Array.isArray(res) ? res : res.competitions || res.active || [];
+        state.competitionsCache = Array.isArray(res) ? res : res.contests || res.competitions || res.active || [];
       } catch {
         state.competitionsCache = [];
       }
     }
     const list = state.competitionsCache.length
       ? state.competitionsCache
-      : [{ id: 'cmp-1', title: 'XM Weekly Demo Cup', prizePool: '$25,000', participants: 4812, endsIn: '3d 14h' }];
+      : [{ id: 'cmp_gold_rush', title: 'XM360 Gold Rush Weekly', prizePool: '$25,000', participants: 1842, endsIn: '4d' }];
     host.innerHTML = `<div class="card-list">${list
       .map((c) => {
         const id = c.id || c.title;
@@ -2426,23 +2435,32 @@ async function renderMoreContent() {
           <div class="surface-card">
             <div class="pos-top">
               <strong>${c.title || c.name}</strong>
-              <span class="mode-badge live">${c.prizePool || c.prize || '$25,000'}</span>
+              <span class="mode-badge live">${typeof c.prizePool === 'number' ? '$' + c.prizePool.toLocaleString() : (c.prizePool || c.prize || '$25,000')}</span>
             </div>
             <div class="pos-meta" style="margin:8px 0">
-              <span>Traders: ${c.participants || '4,800+'}</span>
-              <span>Ends: ${c.endsIn || c.ends || 'Weekly'}</span>
+              <span>Traders: ${c.participants || '1,800+'}</span>
+              <span>Ends: ${c.endsIn || (c.endsAt ? new Date(c.endsAt).toLocaleDateString() : 'Weekly')}</span>
             </div>
             <button class="btn-sm-primary join-cmp-btn" style="width:100%" data-id="${id}" type="button">
-              ${joined ? 'Registered ✓' : 'Join Free Demo Contest'}
+              ${joined ? 'Registered ✓' : 'Join Contest'}
             </button>
           </div>
         `;
       })
       .join('')}</div>`;
     host.querySelectorAll('.join-cmp-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.joinedContests.add(btn.dataset.id);
-        showToast('Joined competition!', 'success');
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        try {
+          await api(`/api/competitions/${encodeURIComponent(id)}/join`, {
+            method: 'POST',
+            body: JSON.stringify({ nickname: state.user?.fullName || 'Trader' })
+          });
+          state.joinedContests.add(id);
+          showToast('Joined competition!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not join competition', 'error');
+        }
         renderMoreContent();
       });
     });

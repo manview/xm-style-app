@@ -1,0 +1,418 @@
+const TOKEN_KEY = 'xm360_admin_token';
+let adminToken = localStorage.getItem(TOKEN_KEY) || '';
+let currentView = 'dashboard';
+
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
+  const res = await fetch(path, { ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      logout();
+    }
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function fmtMoney(v) {
+  return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString();
+}
+
+function tagHtml(status) {
+  const s = String(status || '').toUpperCase();
+  if (['SUCCESS', 'VERIFIED', 'ACTIVE', 'RESOLVED', 'FILLED'].includes(s)) {
+    return `<span class="el-tag tag-success">${s}</span>`;
+  }
+  if (['PENDING', 'IN_PROGRESS', 'OPEN'].includes(s)) {
+    return `<span class="el-tag tag-warning">${s}</span>`;
+  }
+  if (['REJECTED', 'FROZEN', 'STOP_OUT'].includes(s)) {
+    return `<span class="el-tag tag-danger">${s}</span>`;
+  }
+  return `<span class="el-tag tag-info">${s}</span>`;
+}
+
+function showLogin() {
+  $('login-view').classList.remove('hidden');
+  $('app-shell').classList.add('hidden');
+}
+
+function showShell(user) {
+  $('login-view').classList.add('hidden');
+  $('app-shell').classList.remove('hidden');
+  if (user) $('admin-user-label').textContent = user.fullName || user.email;
+  renderView();
+}
+
+function logout() {
+  adminToken = '';
+  localStorage.removeItem(TOKEN_KEY);
+  showLogin();
+}
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('login-error').classList.add('hidden');
+  try {
+    const email = $('admin-email').value.trim();
+    const password = $('admin-pass').value;
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Login failed');
+    if ((data.user?.role || '').toUpperCase() !== 'ADMIN') {
+      throw new Error('This account does not have ADMIN privileges');
+    }
+    adminToken = data.token;
+    localStorage.setItem(TOKEN_KEY, adminToken);
+    showShell(data.user);
+  } catch (err) {
+    $('login-error').textContent = err.message;
+    $('login-error').classList.remove('hidden');
+  }
+});
+
+$('logout-btn').addEventListener('click', logout);
+$('refresh-btn').addEventListener('click', () => renderView());
+$('toggle-sidebar').addEventListener('click', () => $('sidebar').classList.toggle('collapsed'));
+
+document.querySelectorAll('.menu-item').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.menu-item').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentView = btn.dataset.view;
+    $('breadcrumb-page').textContent = btn.textContent.trim();
+    renderView();
+  });
+});
+
+async function renderView() {
+  const container = $('view-content');
+  container.innerHTML = '<div class="el-card"><div class="el-card-body">Loading...</div></div>';
+  try {
+    if (currentView === 'dashboard') await renderDashboard(container);
+    else if (currentView === 'users') await renderUsers(container);
+    else if (currentView === 'transactions') await renderTransactions(container);
+    else if (currentView === 'kyc') await renderKyc(container);
+    else if (currentView === 'positions') await renderPositions(container);
+    else if (currentView === 'tickets') await renderTickets(container);
+  } catch (err) {
+    container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
+  }
+}
+
+async function renderDashboard(container) {
+  const data = await api('/api/admin/dashboard');
+  const k = data.kpis;
+  container.innerHTML = `
+    <div class="panel-group">
+      <div class="card-panel">
+        <div class="card-panel-icon icon-blue">👥</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">Total Users (Verified: ${k.verifiedUsers})</div>
+          <div class="card-panel-num">${k.totalUsers}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-green">💰</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">Net Live Deposits</div>
+          <div class="card-panel-num">${fmtMoney(k.netDeposits)}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-red">📈</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">Open Positions (PnL: ${fmtMoney(k.totalFloatingPnl)})</div>
+          <div class="card-panel-num">${k.openPositionsCount}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-gold">⏳</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">Pending Tx / KYC / Tickets</div>
+          <div class="card-panel-num">${k.pendingTxCount} / ${k.pendingKyc} / ${k.openTicketsCount}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header"><h3>Recent Platform Transactions</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead>
+            <tr>
+              <th>Ref ID</th><th>User</th><th>Account</th><th>Type</th><th>Method</th><th>Amount</th><th>Status</th><th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.recentTransactions.length ? data.recentTransactions.map((t) => `
+              <tr>
+                <td><code>${t.reference_id}</code></td>
+                <td>${t.user_email || t.user_id}</td>
+                <td>${t.account_type.toUpperCase()}</td>
+                <td>${t.type}</td>
+                <td>${t.method}</td>
+                <td><strong>${fmtMoney(t.amount)}</strong></td>
+                <td>${tagHtml(t.status)}</td>
+                <td>${fmtDate(t.created_at)}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="8">No transactions yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+async function renderUsers(container, query = '') {
+  const data = await api(`/api/admin/users?q=${encodeURIComponent(query)}`);
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header">
+        <h3>Users & Wallets (${data.users.length})</h3>
+        <div style="display:flex;gap:8px;">
+          <input id="user-search" class="el-input" placeholder="Search email or name..." value="${query}" />
+          <button id="user-search-btn" class="el-btn el-btn-primary el-btn-small">Search</button>
+        </div>
+      </div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead>
+            <tr>
+              <th>User</th><th>Role</th><th>KYC</th><th>Status</th><th>Demo Bal</th><th>Live Bal</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.users.map((u) => `
+              <tr>
+                <td><strong>${u.fullName}</strong><br><small style="color:#909399">${u.email}</small></td>
+                <td><span class="el-tag ${u.role === 'ADMIN' ? 'tag-primary' : 'tag-info'}">${u.role}</span></td>
+                <td>${tagHtml(u.kycStatus)}</td>
+                <td>${tagHtml(u.status)}</td>
+                <td>${fmtMoney(u.demoBalance)}</td>
+                <td>${fmtMoney(u.liveBalance)}</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="el-btn el-btn-small" data-act="toggle-freeze" data-id="${u.id}" data-status="${u.status}">
+                    ${u.status === 'FROZEN' ? 'Unfreeze' : 'Freeze'}
+                  </button>
+                  <button class="el-btn el-btn-small el-btn-success" data-act="verify-user" data-id="${u.id}">Verify KYC</button>
+                  <button class="el-btn el-btn-small el-btn-primary" data-act="credit-live" data-id="${u.id}">+$100 Live</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  $('user-search-btn').onclick = () => renderUsers(container, $('user-search').value.trim());
+  container.querySelectorAll('[data-act]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      if (act === 'toggle-freeze') {
+        const next = btn.dataset.status === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
+        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+        showToast(`User ${next}`);
+      } else if (act === 'verify-user') {
+        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ kycStatus: 'VERIFIED' }) });
+        showToast('User KYC Verified');
+      } else if (act === 'credit-live') {
+        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ adjustLiveBalance: 100 }) });
+        showToast('Credited +$100 to Live wallet');
+      }
+      renderUsers(container, $('user-search').value.trim());
+    };
+  });
+}
+
+async function renderTransactions(container, filter = '') {
+  const data = await api(`/api/admin/transactions?status=${encodeURIComponent(filter)}`);
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header">
+        <h3>Deposits & Withdrawals</h3>
+        <div style="display:flex;gap:6px;">
+          <button class="el-btn el-btn-small ${!filter ? 'el-btn-primary' : ''}" data-filter="">All</button>
+          <button class="el-btn el-btn-small ${filter === 'PENDING' ? 'el-btn-primary' : ''}" data-filter="PENDING">Pending Only</button>
+        </div>
+      </div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead>
+            <tr><th>Ref</th><th>User</th><th>Type</th><th>Method</th><th>Amount</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${data.transactions.map((t) => `
+              <tr>
+                <td><code>${t.reference_id}</code></td>
+                <td>${t.user_email || t.user_id}</td>
+                <td>${t.type} (${t.account_type})</td>
+                <td>${t.method}</td>
+                <td><strong>${fmtMoney(t.amount)}</strong></td>
+                <td>${tagHtml(t.status)}</td>
+                <td>
+                  ${t.status === 'PENDING' ? `
+                    <button class="el-btn el-btn-small el-btn-success" data-tx="${t.id}" data-act="approve">Approve</button>
+                    <button class="el-btn el-btn-small el-btn-danger" data-tx="${t.id}" data-act="reject">Reject</button>
+                  ` : '—'}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  container.querySelectorAll('[data-filter]').forEach((b) => {
+    b.onclick = () => renderTransactions(container, b.dataset.filter);
+  });
+  container.querySelectorAll('[data-tx]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/transactions/${b.dataset.tx}/${b.dataset.act}`, { method: 'POST', body: '{}' });
+      showToast(`Transaction ${b.dataset.act}d`);
+      renderTransactions(container, filter);
+    };
+  });
+}
+
+async function renderKyc(container) {
+  const data = await api('/api/admin/kyc');
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header"><h3>KYC Documents Queue</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>User</th><th>Doc Type</th><th>Doc Number</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${data.documents.length ? data.documents.map((d) => `
+              <tr>
+                <td>${d.user_email || d.user_id}</td>
+                <td>${d.doc_type}</td>
+                <td><code>${d.doc_number}</code></td>
+                <td>${tagHtml(d.status)}</td>
+                <td>${fmtDate(d.created_at)}</td>
+                <td>
+                  <button class="el-btn el-btn-small el-btn-success" data-kyc="${d.id}" data-act="verify">Verify</button>
+                  <button class="el-btn el-btn-small el-btn-danger" data-kyc="${d.id}" data-act="reject">Reject</button>
+                </td>
+              </tr>
+            `).join('') : '<tr><td colspan="6">No KYC submissions yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  container.querySelectorAll('[data-kyc]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/kyc/${b.dataset.kyc}/${b.dataset.act}`, { method: 'POST', body: '{}' });
+      showToast(`KYC ${b.dataset.act}ed`);
+      renderKyc(container);
+    };
+  });
+}
+
+async function renderPositions(container) {
+  const data = await api('/api/admin/positions');
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header"><h3>Open Positions (Risk Monitor)</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>User</th><th>Account</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Open</th><th>Current</th><th>Floating PnL</th><th>Action</th></tr></thead>
+          <tbody>
+            ${data.positions.length ? data.positions.map((p) => `
+              <tr>
+                <td>${p.userEmail || p.userId}</td>
+                <td>${p.accountType.toUpperCase()}</td>
+                <td><strong>${p.symbol}</strong></td>
+                <td><span class="el-tag ${p.side === 'BUY' ? 'tag-success' : 'tag-danger'}">${p.side}</span></td>
+                <td>${p.lots}</td>
+                <td>${p.openPrice}</td>
+                <td>${p.currentPrice}</td>
+                <td style="color:${p.unrealizedPnl >= 0 ? '#67c23a' : '#f56c6c'};font-weight:700">${fmtMoney(p.unrealizedPnl)}</td>
+                <td><button class="el-btn el-btn-small el-btn-danger" data-close-pos="${p.id}">Force Close</button></td>
+              </tr>
+            `).join('') : '<tr><td colspan="9">No open positions</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  container.querySelectorAll('[data-close-pos]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/positions/${b.dataset.closePos}/close`, { method: 'POST', body: '{}' });
+      showToast('Position force-closed');
+      renderPositions(container);
+    };
+  });
+}
+
+async function renderTickets(container) {
+  const data = await api('/api/admin/tickets');
+  container.innerHTML = `
+    <div class="el-card">
+      <div class="el-card-header"><h3>Support Tickets</h3></div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>ID</th><th>User</th><th>Category</th><th>Subject</th><th>Message</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${data.tickets.length ? data.tickets.map((t) => `
+              <tr>
+                <td><code>${t.id}</code></td>
+                <td>${t.user_email || t.user_id}</td>
+                <td>${t.category}</td>
+                <td><strong>${t.subject}</strong></td>
+                <td>${t.message}</td>
+                <td>${tagHtml(t.status)}</td>
+                <td>
+                  ${t.status !== 'RESOLVED' ? `<button class="el-btn el-btn-small el-btn-success" data-tkt="${t.id}">Resolve</button>` : 'Done'}
+                </td>
+              </tr>
+            `).join('') : '<tr><td colspan="7">No support tickets</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  container.querySelectorAll('[data-tkt]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/tickets/${b.dataset.tkt}`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) });
+      showToast('Ticket resolved');
+      renderTickets(container);
+    };
+  });
+}
+
+// Boot
+(async () => {
+  if (!adminToken) return showLogin();
+  try {
+    const me = await api('/api/auth/me');
+    if ((me.user?.role || '').toUpperCase() !== 'ADMIN') return showLogin();
+    showShell(me.user);
+  } catch {
+    showLogin();
+  }
+})();
