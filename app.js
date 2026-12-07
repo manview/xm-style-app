@@ -450,11 +450,15 @@ async function loadUserExtras() {
       state.accountsList = accountsRes.value.accounts || [];
       for (const acc of state.accountsList) {
         const mode = acc.accountType === 'live' ? 'live' : 'demo';
-        if (state.accountMeta[mode] && acc.isActive) {
+        if (state.accountMeta[mode] && (acc.isActive || !state.accountMeta[mode].accountId)) {
           state.accountMeta[mode].accountId = acc.id;
           state.accountMeta[mode].id = acc.accountNumber;
           state.accountMeta[mode].leverage = `${acc.leverage}:1`;
           state.accountMeta[mode].name = acc.tier;
+          state.accountMeta[mode].serverName = acc.serverName || (mode === 'demo' ? 'AureliaFx-MT5 Demo' : 'AureliaFx-MT5 4');
+          state.accountMeta[mode].masterPassword = acc.masterPassword || '';
+          state.accountMeta[mode].investorPassword = acc.investorPassword || '';
+          state.accountMeta[mode].mt5BridgeId = acc.mt5BridgeId || '';
         }
       }
     }
@@ -2399,14 +2403,181 @@ async function submitDemoBalance(e) {
   }
 }
 
+function getActiveMt5Account() {
+  const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
+  const list = state.accountsList || [];
+  return (
+    list.find((a) => a.id === meta.accountId) ||
+    list.find((a) => a.accountType === state.accountMode && a.isActive) ||
+    list.find((a) => a.accountType === state.accountMode) ||
+    null
+  );
+}
+
+async function openMt5CredentialsModal(accountOverride = null, focusSection = 'details') {
+  let acc = accountOverride || getActiveMt5Account();
+  if (!acc || !acc.masterPassword) {
+    try {
+      const res = await api('/api/accounts');
+      state.accountsList = res.accounts || [];
+      acc = accountOverride || getActiveMt5Account();
+    } catch {
+      // keep fallback
+    }
+  }
+  const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
+  const accId = acc?.id || meta.accountId || '';
+  const loginId = acc?.accountNumber || meta.id || '—';
+  const serverName = acc?.serverName || meta.serverName || (state.accountMode === 'demo' ? 'AureliaFx-MT5 Demo' : 'AureliaFx-MT5 4');
+  const tier = acc?.tier || meta.name || 'Standard';
+  const leverage = acc?.leverage ? `1:${acc.leverage}` : `1:${parseInt(meta.leverage || '500', 10) || 500}`;
+  let masterPw = acc?.masterPassword || meta.masterPassword || '—';
+  let investorPw = acc?.investorPassword || meta.investorPassword || '—';
+  const isBridged = Boolean(acc?.mt5BridgeId || meta.mt5BridgeId);
+
+  const modal = $('mt5-creds-modal');
+  const body = $('mt5-creds-body');
+  if (!modal || !body) return;
+
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const renderBody = (showMaster = false, showInvestor = false) => {
+    body.innerHTML = `
+      <div style="display:grid;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:var(--surface-2, #f5f7fb);border:1px solid var(--border, #e6e9f2);">
+          <div>
+            <div class="muted" style="font-size:11px;">MT5 Login ID</div>
+            <div class="num" style="font-size:15px;font-weight:700;">${esc(loginId)}</div>
+          </div>
+          <button type="button" class="pill-white js-mt5-copy" data-copy="${esc(loginId)}">Copy</button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:var(--surface-2, #f5f7fb);border:1px solid var(--border, #e6e9f2);">
+          <div>
+            <div class="muted" style="font-size:11px;">MT5 Server</div>
+            <div style="font-size:14px;font-weight:700;">${esc(serverName)}</div>
+          </div>
+          <button type="button" class="pill-white js-mt5-copy" data-copy="${esc(serverName)}">Copy</button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;background:var(--surface-2, #f5f7fb);border:1px solid var(--border, #e6e9f2);font-size:12.5px;">
+          <span class="muted">Account Type / Leverage</span>
+          <strong class="num">MT5 • ${esc(tier)} • ${esc(leverage)}</strong>
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-2, #f5f7fb);border:1px solid var(--border, #e6e9f2);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <div class="muted" style="font-size:11px;">Master Password (Trading)</div>
+              <div class="num" style="font-size:14px;font-weight:700;">${showMaster ? esc(masterPw) : '••••••••••'}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="pill-white" id="mt5-toggle-master">${showMaster ? 'Hide' : 'Show'}</button>
+              <button type="button" class="pill-white js-mt5-copy" data-copy="${esc(masterPw)}">Copy</button>
+            </div>
+          </div>
+          ${accId ? `
+            <form id="mt5-reset-master-form" style="display:flex;gap:8px;margin-top:10px;">
+              <input id="mt5-new-master-input" type="text" minlength="6" placeholder="New password (blank = auto)" style="flex:1;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid var(--border, #d8deea);font-size:12.5px;" />
+              <button type="submit" class="btn-primary-compact">${focusSection === 'master' ? 'Update' : 'Reset'}</button>
+            </form>
+          ` : ''}
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-2, #f5f7fb);border:1px solid var(--border, #e6e9f2);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <div class="muted" style="font-size:11px;">Investor Password (Read-Only)</div>
+              <div class="num" style="font-size:14px;font-weight:700;">${showInvestor ? esc(investorPw) : '••••••••••'}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="pill-white" id="mt5-toggle-inv">${showInvestor ? 'Hide' : 'Show'}</button>
+              <button type="button" class="pill-white js-mt5-copy" data-copy="${esc(investorPw)}">Copy</button>
+            </div>
+          </div>
+          ${accId ? `
+            <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+              <button type="button" class="pill-white" id="mt5-regen-inv-btn">Regenerate Read-Only Password</button>
+            </div>
+          ` : ''}
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:${isBridged ? 'rgba(20,164,95,0.08)' : 'rgba(56,116,255,0.07)'};font-size:12px;line-height:1.45;">
+          ${isBridged
+            ? '<strong style="color:#14a45f;">✓ Live MT5 Broker Bridge Connected</strong><br/>Open MetaTrader 5 app → Manage Accounts → <b>+</b> → Search server above → Log in with Login ID & Master Password.'
+            : '<strong>How to connect:</strong> Open MetaTrader 5 → Manage Accounts → <b>+</b> → Search <b>' + esc(serverName) + '</b> → Enter Login ID & Master Password.<br/><span class="muted">Note: Official MetaQuotes MT5 app requires an active MT5 Manager / MetaApi Bridge configured in Admin → MT5 Bridge; otherwise trades run on Aurelia Fx built-in MT5 engine.</span>'}
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll('.js-mt5-copy').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.copy || '';
+        if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(() => {});
+        showToast('Copied to clipboard', 'info');
+      });
+    });
+
+    $('mt5-toggle-master')?.addEventListener('click', () => renderBody(!showMaster, showInvestor));
+    $('mt5-toggle-inv')?.addEventListener('click', () => renderBody(showMaster, !showInvestor));
+
+    $('mt5-reset-master-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!accId) return;
+      const custom = $('mt5-new-master-input')?.value.trim() || '';
+      try {
+        const res = await api(`/api/accounts/${encodeURIComponent(accId)}/reset-password`, {
+          method: 'POST',
+          body: JSON.stringify(custom ? { password: custom } : {}),
+        });
+        masterPw = res.masterPassword || res.account?.masterPassword || masterPw;
+        if (res.account) {
+          state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          if (state.accountMeta[state.accountMode]?.accountId === accId) {
+            state.accountMeta[state.accountMode].masterPassword = masterPw;
+          }
+        }
+        renderBody(true, showInvestor);
+        showToast('MT5 Master Password updated', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update password', 'error');
+      }
+    });
+
+    $('mt5-regen-inv-btn')?.addEventListener('click', async () => {
+      if (!accId) return;
+      try {
+        const res = await api(`/api/accounts/${encodeURIComponent(accId)}/readonly-password`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        investorPw = res.investorPassword || res.account?.investorPassword || investorPw;
+        if (res.account) {
+          state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          if (state.accountMeta[state.accountMode]?.accountId === accId) {
+            state.accountMeta[state.accountMode].investorPassword = investorPw;
+          }
+        }
+        renderBody(showMaster, true);
+        showToast('Read-only investor password regenerated', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to regenerate password', 'error');
+      }
+    });
+  };
+
+  renderBody(focusSection === 'master', focusSection === 'investor');
+  modal.classList.remove('hidden');
+}
+
 function handleManageSetting(settingKey) {
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
   switch (settingKey) {
     case 'login-details':
-      showToast(`MT5 Server: AureliaFx-MT5 3 • Login: #${meta.id}`, 'info');
+      openMt5CredentialsModal(null, 'details');
       break;
     case 'change-password':
-      showToast('MetaTrader password update link sent to email', 'success');
+      openMt5CredentialsModal(null, 'master');
       break;
     case 'change-leverage': {
       const levels = [100, 500, 1000];
@@ -2435,7 +2606,7 @@ function handleManageSetting(settingKey) {
       break;
     }
     case 'readonly-password':
-      showToast('Read-only investor password generated', 'success');
+      openMt5CredentialsModal(null, 'investor');
       break;
     case 'tx-history':
       $('manage-modal').classList.add('hidden');
@@ -4098,6 +4269,7 @@ function bindEvents() {
       if (res.account) {
         state.accountsList = [...(state.accountsList || []), res.account];
         showToast(`New MT5 ${res.account.accountType.toUpperCase()} #${res.account.accountNumber} opened!`, 'success');
+        openMt5CredentialsModal(res.account, 'details');
       }
     } catch (err) {
       showToast(err.message || 'Could not open MT5 account', 'error');
@@ -4124,6 +4296,7 @@ function bindEvents() {
   });
 
   // Modal close buttons & backdrop clicks
+  $('mt5-creds-close')?.addEventListener('click', () => $('mt5-creds-modal')?.classList.add('hidden'));
   $('wallet-modal-close').addEventListener('click', () => $('wallet-modal').classList.add('hidden'));
   $('symbol-picker-close').addEventListener('click', () => $('symbol-picker-modal').classList.add('hidden'));
   $('sltp-modal-close').addEventListener('click', () => $('sltp-modal').classList.add('hidden'));

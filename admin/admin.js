@@ -151,6 +151,7 @@ async function renderView() {
     else if (currentView === 'seo') await renderOpenSeo(container);
     else if (currentView === 'feeds') await renderFeeds(container);
     else if (currentView === 'payments') await renderPaymentConfigs(container);
+    else if (currentView === 'mt5') await renderMt5Config(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -1137,6 +1138,65 @@ async function renderPaymentConfigs(container) {
       renderPaymentConfigs(container);
     };
   });
+}
+
+async function renderMt5Config(container) {
+  const data = await api('/api/admin/mt5-config');
+  const cfg = data.config || {};
+  container.innerHTML = `
+    <div class="el-card" style="max-width:740px;">
+      <div class="el-card-header">
+        <span>🔌 MT5 Server & Bridge Configuration</span>
+      </div>
+      <div class="el-card-body">
+        <p style="font-size:13px;color:#606266;margin-top:0;">
+          Configure the MT5 server names shown to users in MetaTrader Login Details.
+          If you have a licensed MetaQuotes MT5 Manager API / MetaApi bridge URL, enter it below to automatically provision real MT5 accounts on your broker server.
+        </p>
+        <form id="mt5-cfg-form" style="display:grid;gap:14px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Live MT5 Server Name</label>
+            <input id="mt5-srv-live" class="el-input" type="text" value="${escapeHtml(cfg.serverLive || 'AureliaFx-MT5 4')}" required />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Demo MT5 Server Name</label>
+            <input id="mt5-srv-demo" class="el-input" type="text" value="${escapeHtml(cfg.serverDemo || 'AureliaFx-MT5 Demo')}" required />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">External MT5 Bridge URL (Optional)</label>
+            <input id="mt5-bridge-url" class="el-input" type="url" placeholder="https://mt5-bridge.yourdomain.com/api" value="${escapeHtml(cfg.bridgeUrl || '')}" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Bridge API Token (Optional)</label>
+            <input id="mt5-bridge-token" class="el-input" type="password" placeholder="Bearer token for MT5 Manager / MetaApi bridge" value="${escapeHtml(cfg.bridgeToken || '')}" />
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button type="submit" class="el-btn el-btn-primary">Save MT5 Settings</button>
+            <span id="mt5-cfg-status" style="font-size:12px;color:#67c23a;"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  $('mt5-cfg-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/mt5-config', {
+        method: 'POST',
+        body: JSON.stringify({
+          serverLive: $('mt5-srv-live').value.trim(),
+          serverDemo: $('mt5-srv-demo').value.trim(),
+          bridgeUrl: $('mt5-bridge-url').value.trim(),
+          bridgeToken: $('mt5-bridge-token').value.trim()
+        })
+      });
+      $('mt5-cfg-status').textContent = '✓ Saved';
+      showToast('MT5 Bridge settings saved');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
 }
 
 // Boot
