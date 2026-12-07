@@ -4713,3 +4713,24 @@ body.theme-light .txh-pill.active {
   color: var(--text-muted, #8e9bb0);
   opacity: 0.85;
 }
+
+/* ==================== 3DICONS PROMO ARTWORK ==================== */
+.promo-card {
+  position: relative;
+  overflow: hidden;
+}
+.promo-card p {
+  max-width: 72%;
+  position: relative;
+  z-index: 2;
+}
+.promo-3d-img {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  width: 74px;
+  height: 74px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35));
+}
