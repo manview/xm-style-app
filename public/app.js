@@ -78,7 +78,7 @@ const TOP_STORIES_DATA = [
 const state = {
   token: localStorage.getItem('xm_token') || '',
   user: null,
-  accountMode: 'demo',
+  accountMode: localStorage.getItem('xm_account_mode') || 'demo',
   authMode: 'login',
   hideBalance: false,
   homeLoading: false,
@@ -467,13 +467,31 @@ async function loadUserExtras() {
   }
 }
 
+function renderSkeletonRowsHtml(count = 4) {
+  return `<div class="skeleton-portfolio-list" aria-hidden="true">${Array.from({ length: count })
+    .map(
+      () => `
+      <div class="skeleton-row">
+        <div class="skeleton-row-left">
+          <span class="skeleton-dark-pill" style="width:36px;height:36px;border-radius:50%;"></span>
+          <div style="display:grid;gap:6px;">
+            <span class="skeleton-dark-pill" style="width:110px;height:13px;"></span>
+            <span class="skeleton-dark-pill" style="width:74px;height:11px;"></span>
+          </div>
+        </div>
+        <span class="skeleton-dark-pill" style="width:68px;height:18px;"></span>
+      </div>`
+    )
+    .join('')}</div>`;
+}
+
 async function openNotificationsModal() {
   const modal = $('notifs-modal');
   if (!modal) return;
   modal.classList.remove('hidden');
   const body = modal.querySelector('.modal-body');
   if (!body) return;
-  body.innerHTML = '<div class="surface-card muted">Loading notifications...</div>';
+  body.innerHTML = renderSkeletonRowsHtml(3);
   try {
     const res = await api('/api/notifications');
     const items = res.notifications || [];
@@ -503,15 +521,12 @@ async function openNotificationsModal() {
 
 async function bootstrapData() {
   setHomeLoading(true);
-  await Promise.all([
-    Promise.allSettled([
-      loadMarkets(),
-      loadWallet(),
-      loadPositions(),
-      loadTransactions(),
-      loadUserExtras(),
-    ]),
-    new Promise((resolve) => setTimeout(resolve, 450)),
+  await Promise.allSettled([
+    loadMarkets(),
+    loadWallet(),
+    loadPositions(),
+    loadTransactions(),
+    loadUserExtras(),
   ]);
   setHomeLoading(false);
   renderWatchlist();
@@ -649,15 +664,12 @@ async function switchAccountMode(targetMode) {
 
   setHomeLoading(true);
   try {
-    const shimmerDelay = new Promise((resolve) => setTimeout(resolve, 300));
-    const [res] = await Promise.all([
-      api('/api/funds/v1/account-switch', {
-        method: 'POST',
-        body: JSON.stringify({ accountType: next }),
-      }),
-      shimmerDelay,
-    ]);
+    const res = await api('/api/funds/v1/account-switch', {
+      method: 'POST',
+      body: JSON.stringify({ accountType: next }),
+    });
     state.accountMode = res.activeAccount || next;
+    localStorage.setItem('xm_account_mode', state.accountMode);
     if (res.demo) state.wallets.demo = res.demo;
     if (res.live) state.wallets.live = res.live;
     await loadPositions();
@@ -1070,6 +1082,18 @@ function initChartIfNeeded() {
 
 async function loadCandles(symbol, tf) {
   initChartIfNeeded();
+  const chartBox = $('chart-container');
+  let skelEl = $('chart-skel-overlay');
+  if (chartBox && !skelEl) {
+    skelEl = document.createElement('div');
+    skelEl.id = 'chart-skel-overlay';
+    skelEl.style.cssText = 'position:absolute;inset:0;z-index:6;background:rgba(15,23,42,0.72);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:18px;pointer-events:none;';
+    skelEl.innerHTML = '<span class="skeleton-dark-pill" style="width:45%;height:14px;"></span><span class="skeleton-dark-pill" style="width:85%;height:110px;border-radius:12px;"></span><span class="skeleton-dark-pill" style="width:65%;height:12px;"></span>';
+    chartBox.style.position = 'relative';
+    chartBox.appendChild(skelEl);
+  } else if (skelEl) {
+    skelEl.classList.remove('hidden');
+  }
   try {
     const res = await api(`/api/candles?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}`);
     const candles = Array.isArray(res) ? res : res.candles || res.bars || [];
@@ -1081,6 +1105,8 @@ async function loadCandles(symbol, tf) {
     renderTradeDetails();
   } catch {
     renderTradeDetails();
+  } finally {
+    $('chart-skel-overlay')?.classList.add('hidden');
   }
 }
 
@@ -2465,7 +2491,7 @@ async function renderMoreContent() {
 
   if (key === 'social') {
     if (!state.leadersCache) {
-      host.innerHTML = '<div class="surface-card muted">Loading top strategy leaders...</div>';
+      host.innerHTML = renderSkeletonRowsHtml(3);
       try {
         const res = await api('/api/social/leaders');
         state.leadersCache = res.leaders || [];
@@ -2522,7 +2548,7 @@ async function renderMoreContent() {
     });
   } else if (key === 'competitions') {
     if (!state.competitionsCache) {
-      host.innerHTML = '<div class="surface-card muted">Loading competitions...</div>';
+      host.innerHTML = renderSkeletonRowsHtml(3);
       try {
         const res = await api('/api/competitions');
         state.competitionsCache = Array.isArray(res) ? res : res.contests || res.competitions || res.active || [];
@@ -2705,7 +2731,7 @@ async function sendAiQuery(question) {
 }
 
 // ==================== NAVIGATION & MODALS ====================
-function switchTab(tab) {
+async function switchTab(tab) {
   state.activeTab = tab;
   trackEvent('tab_view', { tab });
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
@@ -2721,7 +2747,13 @@ function switchTab(tab) {
     loadCandles(state.activeSymbol, state.activeTf);
   } else {
     toggleFullscreenChart(false);
-    if (tab === 'portfolio') {
+    if (tab === 'markets') {
+      if ($('watchlist-list')) $('watchlist-list').innerHTML = renderSkeletonRowsHtml(6);
+      await loadMarkets();
+      renderWatchlist();
+    } else if (tab === 'portfolio') {
+      if ($('positions-list')) $('positions-list').innerHTML = renderSkeletonRowsHtml(4);
+      await loadPositions();
       renderPositionsView();
     } else if (tab === 'home') {
       renderHomePortfolioPreview();
@@ -4128,7 +4160,10 @@ async function init() {
     try {
       const me = await api('/api/auth/me');
       state.user = me.user || me;
-      if (state.user.activeAccount) state.accountMode = state.user.activeAccount;
+      if (state.user.activeAccount) {
+        state.accountMode = state.user.activeAccount;
+        localStorage.setItem('xm_account_mode', state.accountMode);
+      }
       updateProfileUi();
       await bootstrapData();
       connectWebSocket();
