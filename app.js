@@ -333,11 +333,13 @@ function setAuthMode(mode) {
 }
 
 function showAuth() {
+  document.documentElement.classList.remove('auth-booting');
   $('auth-screen').classList.remove('hidden');
   $('app-shell').classList.add('hidden');
 }
 
 function showApp() {
+  document.documentElement.classList.remove('auth-booting');
   $('auth-screen').classList.add('hidden');
   $('app-shell').classList.remove('hidden');
 }
@@ -4121,11 +4123,12 @@ async function init() {
   applyAppearance(settingsState.appearance);
   bindEvents();
   if (state.token) {
+    showApp();
+    setHomeLoading(true);
     try {
       const me = await api('/api/auth/me');
       state.user = me.user || me;
       if (state.user.activeAccount) state.accountMode = state.user.activeAccount;
-      showApp();
       updateProfileUi();
       await bootstrapData();
       connectWebSocket();
