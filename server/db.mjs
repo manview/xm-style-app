@@ -351,6 +351,24 @@ function createSchema(db) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS payment_configs (
+      id TEXT PRIMARY KEY,
+      method_key TEXT UNIQUE NOT NULL,
+      title TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'CRYPTO',
+      network TEXT,
+      address TEXT NOT NULL,
+      account_name TEXT,
+      ifsc TEXT,
+      min_deposit REAL NOT NULL DEFAULT 10,
+      fx_rate REAL,
+      gateway_key TEXT,
+      gateway_secret TEXT,
+      note TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trading_accounts_user ON trading_accounts(user_id, account_type);
     CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);

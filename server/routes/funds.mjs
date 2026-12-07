@@ -79,6 +79,34 @@ const DEPOSIT_DETAILS_MAP = {
   }
 };
 
+export function ensurePaymentConfigs(db) {
+  const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM payment_configs').get()?.cnt || 0;
+  if (cnt > 0) return;
+  const now = new Date().toISOString();
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO payment_configs (
+      id, method_key, title, type, network, address, account_name, ifsc, min_deposit, fx_rate, note, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `);
+  for (const [key, d] of Object.entries(DEPOSIT_DETAILS_MAP)) {
+    const type = key === 'UPI' ? 'UPI' : (key === 'IMPS' || key === 'Online Bank Transfer') ? 'BANK' : 'CRYPTO';
+    ins.run(
+      uid('pay'),
+      key,
+      d.title,
+      type,
+      d.network || '',
+      d.address,
+      d.accountName || '',
+      d.ifsc || '',
+      d.minDeposit || 10,
+      d.fxRate || null,
+      d.note || '',
+      now
+    );
+  }
+}
+
 export async function handleFundsRoutes(
   req,
   res,
@@ -91,7 +119,29 @@ export async function handleFundsRoutes(
   const db = getDb();
 
   if (method === 'GET' && subPath === '/deposit-details') {
+    ensurePaymentConfigs(db);
     const m = String(urlObj.searchParams.get('method') || 'USDT').trim();
+    const row =
+      db.prepare('SELECT * FROM payment_configs WHERE method_key = ? AND enabled = 1').get(m) ||
+      db.prepare('SELECT * FROM payment_configs WHERE enabled = 1 LIMIT 1').get();
+    if (row) {
+      const base = DEPOSIT_DETAILS_MAP[row.method_key] || {};
+      sendJson(res, 200, {
+        ...base,
+        method: row.method_key,
+        title: row.title,
+        type: row.type,
+        network: row.network || base.network || '',
+        address: row.address,
+        accountName: row.account_name || base.accountName || '',
+        ifsc: row.ifsc || base.ifsc || '',
+        minDeposit: row.min_deposit,
+        fxRate: row.fx_rate || base.fxRate || undefined,
+        note: row.note || base.note || '',
+        gatewayConfigured: Boolean(row.gateway_key)
+      });
+      return true;
+    }
     sendJson(res, 200, DEPOSIT_DETAILS_MAP[m] || DEPOSIT_DETAILS_MAP.USDT);
     return true;
   }

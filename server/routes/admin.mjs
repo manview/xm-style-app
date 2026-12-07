@@ -15,7 +15,8 @@ import {
   registerCustomFeed,
   unregisterCustomFeed
 } from '../markets.mjs';
-import { calculatePositionPnl } from './trading.mjs';
+import { calculatePositionPnl, getWalletSummary } from './trading.mjs';
+import { ensurePaymentConfigs } from './funds.mjs';
 
 function requireAdmin(req, res, sendJson, authenticateRequest) {
   const user = authenticateRequest(req);
@@ -127,6 +128,55 @@ export async function handleAdminRoutes(
     return true;
   }
 
+  const userDetailMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (method === 'GET' && userDetailMatch) {
+    const targetId = userDetailMatch[1];
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
+    if (!row) {
+      sendJson(res, 404, { error: 'User not found' });
+      return true;
+    }
+    const u = mapUser(row);
+    const demo = getWalletSummary(u.id, 'demo');
+    const live = getWalletSummary(u.id, 'live');
+    const positions = db
+      .prepare('SELECT * FROM positions WHERE user_id = ? ORDER BY opened_at DESC LIMIT 30')
+      .all(u.id)
+      .map((r) => {
+        const pos = mapPosition(r);
+        return {
+          ...pos,
+          unrealizedPnl: pos.status === 'OPEN' ? calculatePositionPnl(pos) : pos.realizedPnl
+        };
+      });
+    const transactions = db
+      .prepare('SELECT * FROM transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 30')
+      .all(u.id);
+    const kycDocs = db
+      .prepare('SELECT * FROM kyc_documents WHERE user_id = ? ORDER BY created_at DESC')
+      .all(u.id);
+
+    sendJson(res, 200, {
+      user: {
+        id: u.id,
+        email: u.email,
+        fullName: u.fullName,
+        phone: u.phone,
+        country: u.country,
+        role: u.role,
+        status: u.status,
+        kycStatus: u.kycStatus,
+        activeAccount: u.activeAccount,
+        createdAt: u.createdAt
+      },
+      wallets: { demo, live },
+      positions,
+      transactions,
+      kycDocs
+    });
+    return true;
+  }
+
   const userPatchMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
   if (method === 'PATCH' && userPatchMatch) {
     const targetId = userPatchMatch[1];
@@ -141,13 +191,37 @@ export async function handleAdminRoutes(
       ? body.kycStatus
       : row.kyc_status;
     const nextRole = ['USER', 'ADMIN'].includes(body.role) ? body.role : row.role || 'USER';
+    const nextName = body.fullName !== undefined ? String(body.fullName).trim() || row.full_name : row.full_name;
+    const nextPhone = body.phone !== undefined ? String(body.phone).trim() : row.phone || '';
 
-    db.prepare('UPDATE users SET status = ?, kyc_status = ?, role = ? WHERE id = ?').run(
+    db.prepare('UPDATE users SET status = ?, kyc_status = ?, role = ?, full_name = ?, phone = ? WHERE id = ?').run(
       nextStatus,
       nextKyc,
       nextRole,
+      nextName,
+      nextPhone,
       targetId
     );
+
+    const setExactBalance = (accountType, nextVal) => {
+      const targetBal = roundPrice(Math.max(0, Number(nextVal)), 2);
+      const wal = db.prepare('SELECT id, balance FROM wallets WHERE user_id = ? AND account_type = ?').get(targetId, accountType);
+      if (!wal) return;
+      const diff = roundPrice(targetBal - wal.balance, 2);
+      if (diff === 0) return;
+      db.prepare('UPDATE wallets SET balance = ? WHERE id = ?').run(targetBal, wal.id);
+      db.prepare(`
+        INSERT INTO transactions (id, user_id, wallet_id, account_type, type, method, amount, status, reference_id, created_at)
+        VALUES (?, ?, ?, ?, ?, 'Admin Balance Edit', ?, 'SUCCESS', ?, ?)
+      `).run(uid('txn'), targetId, wal.id, accountType, diff >= 0 ? 'DEPOSIT' : 'WITHDRAWAL', Math.abs(diff), uid('ADM'), new Date().toISOString());
+    };
+
+    if (body.setLiveBalance !== undefined && Number.isFinite(Number(body.setLiveBalance))) {
+      setExactBalance('live', body.setLiveBalance);
+    }
+    if (body.setDemoBalance !== undefined && Number.isFinite(Number(body.setDemoBalance))) {
+      setExactBalance('demo', body.setDemoBalance);
+    }
 
     if (body.adjustLiveBalance !== undefined && Number.isFinite(Number(body.adjustLiveBalance))) {
       const delta = roundPrice(Number(body.adjustLiveBalance), 2);
@@ -169,9 +243,14 @@ export async function handleAdminRoutes(
         id: updated.id,
         email: updated.email,
         fullName: updated.fullName,
+        phone: updated.phone,
         role: updated.role,
         status: updated.status,
         kycStatus: updated.kycStatus
+      },
+      wallets: {
+        demo: getWalletSummary(updated.id, 'demo'),
+        live: getWalletSummary(updated.id, 'live')
       }
     });
     return true;
@@ -524,6 +603,67 @@ export async function handleAdminRoutes(
     db.prepare('DELETE FROM market_feeds WHERE id = ?').run(feedId);
     unregisterCustomFeed(row.symbol);
     sendJson(res, 200, { ok: true, symbol: row.symbol });
+    return true;
+  }
+
+  // 9. Payment Methods, Wallet Addresses & Gateways
+  if (method === 'GET' && pathname === '/api/admin/payment-configs') {
+    ensurePaymentConfigs(db);
+    const rows = db.prepare('SELECT * FROM payment_configs ORDER BY method_key ASC').all();
+    sendJson(res, 200, { configs: rows });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/payment-configs') {
+    ensurePaymentConfigs(db);
+    const body = await readJsonBody(req);
+    const methodKey = String(body.methodKey || '').trim();
+    const address = String(body.address || '').trim();
+    if (!methodKey || !address) {
+      sendJson(res, 400, { error: 'methodKey and address/UPI/account are required' });
+      return true;
+    }
+    const title = String(body.title || methodKey).trim();
+    const type = ['CRYPTO', 'UPI', 'BANK', 'GATEWAY'].includes(String(body.type || '').toUpperCase())
+      ? String(body.type).toUpperCase()
+      : 'CRYPTO';
+    const network = String(body.network || '').trim();
+    const accountName = String(body.accountName || '').trim();
+    const ifsc = String(body.ifsc || '').trim();
+    const minDeposit = Math.max(1, Number(body.minDeposit) || 10);
+    const fxRate = body.fxRate ? Number(body.fxRate) : null;
+    const gatewayKey = body.gatewayKey ? String(body.gatewayKey).trim() : null;
+    const gatewaySecret = body.gatewaySecret ? String(body.gatewaySecret).trim() : null;
+    const note = String(body.note || '').trim();
+    const enabled = body.enabled === false || body.enabled === 0 ? 0 : 1;
+    const now = new Date().toISOString();
+
+    const existing = db.prepare('SELECT id FROM payment_configs WHERE method_key = ?').get(methodKey);
+    if (existing) {
+      db.prepare(`
+        UPDATE payment_configs
+        SET title = ?, type = ?, network = ?, address = ?, account_name = ?, ifsc = ?, min_deposit = ?,
+            fx_rate = ?, gateway_key = ?, gateway_secret = ?, note = ?, enabled = ?, updated_at = ?
+        WHERE id = ?
+      `).run(title, type, network, address, accountName, ifsc, minDeposit, fxRate, gatewayKey, gatewaySecret, note, enabled, now, existing.id);
+    } else {
+      db.prepare(`
+        INSERT INTO payment_configs (
+          id, method_key, title, type, network, address, account_name, ifsc, min_deposit, fx_rate,
+          gateway_key, gateway_secret, note, enabled, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(uid('pay'), methodKey, title, type, network, address, accountName, ifsc, minDeposit, fxRate, gatewayKey, gatewaySecret, note, enabled, now);
+    }
+
+    const row = db.prepare('SELECT * FROM payment_configs WHERE method_key = ?').get(methodKey);
+    sendJson(res, 201, { config: row });
+    return true;
+  }
+
+  const delPayMatch = pathname.match(/^\/api\/admin\/payment-configs\/([^/]+)$/);
+  if (method === 'DELETE' && delPayMatch) {
+    db.prepare('DELETE FROM payment_configs WHERE id = ?').run(delPayMatch[1]);
+    sendJson(res, 200, { ok: true });
     return true;
   }
 
