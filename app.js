@@ -216,10 +216,25 @@ function showToast(message, type = 'info') {
   }, 3400);
 }
 
+function getApiBase() {
+  try {
+    const qApi = new URLSearchParams(window.location.search).get('api');
+    if (qApi) {
+      const clean = qApi.replace(/\/+$/, '');
+      localStorage.setItem('xm360_api_base', clean);
+      return clean;
+    }
+    return (window.XM_API_BASE || localStorage.getItem('xm360_api_base') || '').replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(path, { ...options, headers });
+  const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
+  const res = await fetch(url, { ...options, headers });
   const text = await res.text();
   let data = {};
   try {
