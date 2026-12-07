@@ -109,7 +109,22 @@ $('login-form').addEventListener('submit', async (e) => {
 
 $('logout-btn').addEventListener('click', logout);
 $('refresh-btn').addEventListener('click', () => renderView());
-$('toggle-sidebar').addEventListener('click', () => $('sidebar').classList.toggle('collapsed'));
+
+function closeMobileDrawer() {
+  $('sidebar').classList.remove('mobile-open');
+  $('sidebar-backdrop')?.classList.add('hidden');
+}
+
+$('toggle-sidebar').addEventListener('click', () => {
+  if (window.innerWidth <= 900) {
+    const open = $('sidebar').classList.toggle('mobile-open');
+    $('sidebar-backdrop')?.classList.toggle('hidden', !open);
+  } else {
+    $('sidebar').classList.toggle('collapsed');
+  }
+});
+
+$('sidebar-backdrop')?.addEventListener('click', closeMobileDrawer);
 
 document.querySelectorAll('.menu-item').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -117,6 +132,7 @@ document.querySelectorAll('.menu-item').forEach((btn) => {
     btn.classList.add('active');
     currentView = btn.dataset.view;
     $('breadcrumb-page').textContent = btn.textContent.trim();
+    closeMobileDrawer();
     renderView();
   });
 });
