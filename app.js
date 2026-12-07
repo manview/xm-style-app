@@ -150,8 +150,8 @@ const state = {
     transactions: [
       { id: 'xmc-1', type: 'earned', title: 'XAUUSD Trade Reward (0.50 lots)', date: 'Dec 04, 2026', amount: 2.15 },
       { id: 'xmc-2', type: 'earned', title: 'EURUSD Trade Reward (0.80 lots)', date: 'Dec 01, 2026', amount: 2.23 },
-      { id: 'xmc-3', type: 'expired', title: 'Inactive Period XMC Expiry', date: 'Nov 15, 2026', amount: -5.07 },
-      { id: 'xmc-4', type: 'earned', title: 'Welcome Bonus XMC Credit', date: 'Oct 10, 2026', amount: 5.07 },
+      { id: 'xmc-3', type: 'expired', title: 'Inactive Period AFx Expiry', date: 'Nov 15, 2026', amount: -5.07 },
+      { id: 'xmc-4', type: 'earned', title: 'Welcome Bonus AFx Credit', date: 'Oct 10, 2026', amount: 5.07 },
     ],
   },
 };
@@ -2705,7 +2705,7 @@ async function renderMoreContent() {
       <div class="surface-card">
         <h3 style="margin:0 0 6px;font-size:15px;">Aurelia Traders Club</h3>
         <p class="muted" style="font-size:12.5px;margin:0 0 12px;">
-          Earn Aurelia Coins (XMC) on every trade and redeem them for trading bonuses or cash rewards.
+          Earn Aurelia Coins (AFx) on every trade and redeem them for trading bonuses or cash rewards.
         </p>
         <button class="btn-primary-full js-open-club-inline" type="button">Open Aurelia Traders Club</button>
       </div>
@@ -2785,9 +2785,9 @@ const CLUB_TIERS = [
 const CLUB_FAQS = [
   { q: 'How do I join the Aurelia Traders Club?', a: 'Every verified Aurelia Fx client is automatically enrolled in the Aurelia Traders Club at Bronze status upon opening a real trading account.' },
   { q: 'How do I upgrade?', a: 'Your status upgrades automatically as soon as your cumulative closed trading volume reaches the next tier milestone ($1M Silver, $10M Gold, $50M Platinum, $200M Elite).' },
-  { q: 'What is XMC worth?', a: 'Aurelia Coins (XMC) can be redeemed anytime for Trading Bonus ($10 per XMC) or withdrawable Cash ($3 per XMC) directly in the Redeem Now tab.' },
-  { q: 'When do my XMC expire?', a: 'XMC remain active as long as you place at least one trade every 90 days. Extended account inactivity may cause unused XMC to expire.' },
-  { q: 'How do I redeem my XMC?', a: 'Open the Redeem Now tab in Aurelia Traders Club, choose Trading Bonus or Cash, enter the XMC amount, and tap Redeem Now for instant credit.' },
+  { q: 'What is AFx worth?', a: 'Aurelia Coins (AFx) can be redeemed anytime for Trading Bonus ($10 per AFx) or withdrawable Cash ($3 per AFx) directly in the Redeem Now tab.' },
+  { q: 'When do my AFx expire?', a: 'AFx remain active as long as you place at least one trade every 90 days. Extended account inactivity may cause unused AFx to expire.' },
+  { q: 'How do I redeem my AFx?', a: 'Open the Redeem Now tab in Aurelia Traders Club, choose Trading Bonus or Cash, enter the AFx amount, and tap Redeem Now for instant credit.' },
 ];
 
 function getInitials(name) {
@@ -2828,7 +2828,7 @@ function updateProfileUi() {
 }
 
 function syncClubBalanceEverywhere() {
-  const valStr = `${state.tradersClub.xmcAvailable.toFixed(2)} XMC`;
+  const valStr = `${state.tradersClub.xmcAvailable.toFixed(2)} AFx`;
   document.querySelectorAll('.traders-club-card .club-balance-val').forEach((el) => {
     el.textContent = valStr;
   });
@@ -2861,15 +2861,15 @@ function renderClubHomeTab(host) {
 
   host.innerHTML = `
     <p class="club-intro-text">
-      Earn Aurelia Coins (XMC) every time you trade and redeem them for trading bonuses or cash rewards.
+      Earn Aurelia Coins (AFx) every time you trade and redeem them for trading bonuses or cash rewards.
     </p>
 
     <div class="club-balance-hero-card">
       <div class="club-balance-left">
-        <img src="./assets/logo/afx-coin.svg" alt="XMC" class="club-coin-lg" />
+        <img src="./assets/logo/afx-coin.svg" alt="AFx" class="club-coin-lg" />
         <div class="club-balance-meta">
-          <span class="club-muted-label">XMC Balance</span>
-          <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} XMC</strong>
+          <span class="club-muted-label">AFx Balance</span>
+          <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} AFx</strong>
         </div>
       </div>
       <button id="club-home-redeem-btn" class="club-redeem-cta-btn" type="button">Redeem Now</button>
@@ -2996,7 +2996,7 @@ function renderClubDashboardTab(host) {
       </div>
     </div>
 
-    <h4 class="club-section-title">XMC History &amp; Transaction History</h4>
+    <h4 class="club-section-title">AFx History &amp; Transaction History</h4>
     <div class="filter-pills-row">
       ${[
         { key: 'redeemed', label: 'Redeemed' },
@@ -3016,7 +3016,7 @@ function renderClubDashboardTab(host) {
             <div class="tx-sub">${tx.date} • ${tx.type.toUpperCase()}</div>
           </div>
           <strong class="num" style="color:${tx.amount >= 0 ? 'var(--xm-emerald)' : '#f87171'};">
-            ${tx.amount >= 0 ? '+' : ''}${tx.amount.toFixed(2)} XMC
+            ${tx.amount >= 0 ? '+' : ''}${tx.amount.toFixed(2)} AFx
           </strong>
         </div>
       `).join('') : '<div class="surface-card muted" style="text-align:center;">No transactions for this filter yet.</div>'}
@@ -3038,7 +3038,7 @@ function renderClubHowItWorksTab(host) {
   host.innerHTML = `
     <div class="club-toggle-row">
       <button class="club-toggle-btn ${isFaq ? 'active' : ''}" data-club-how="faq" type="button">FAQ</button>
-      <button class="club-toggle-btn ${!isFaq ? 'active' : ''}" data-club-how="calculator" type="button">XMC Calculator</button>
+      <button class="club-toggle-btn ${!isFaq ? 'active' : ''}" data-club-how="calculator" type="button">AFx Calculator</button>
     </div>
 
     ${isFaq ? `
@@ -3101,8 +3101,8 @@ function renderClubHowItWorksTab(host) {
         ${club.calcResult ? `
           <div class="club-calc-result">
             <div>
-              <div class="muted" style="font-size:11.5px;">Estimated XMC Earned</div>
-              <strong class="num" style="font-size:20px;color:var(--xm-blue);">${club.calcResult.xmc.toFixed(2)} XMC</strong>
+              <div class="muted" style="font-size:11.5px;">Estimated AFx Earned</div>
+              <strong class="num" style="font-size:20px;color:var(--xm-blue);">${club.calcResult.xmc.toFixed(2)} AFx</strong>
             </div>
             <div style="text-align:right;">
               <div class="muted" style="font-size:11.5px;">Bonus / Cash Value</div>
@@ -3156,10 +3156,10 @@ function renderClubRedeemTab(host) {
   host.innerHTML = `
     <div class="club-balance-hero-card">
       <div class="club-balance-left">
-        <img src="./assets/logo/afx-coin.svg" alt="XMC" class="club-coin-lg" />
+        <img src="./assets/logo/afx-coin.svg" alt="AFx" class="club-coin-lg" />
         <div class="club-balance-meta">
           <span class="club-muted-label">Available to Redeem</span>
-          <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} XMC</strong>
+          <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} AFx</strong>
         </div>
       </div>
     </div>
@@ -3167,17 +3167,17 @@ function renderClubRedeemTab(host) {
     <div class="club-redeem-options">
       <button class="club-redeem-option ${isBonus ? 'active' : ''}" data-redeem-type="bonus" type="button">
         <strong>Trading Bonus</strong>
-        <span class="muted" style="font-size:11.5px;">1 XMC = $10 Credit</span>
+        <span class="muted" style="font-size:11.5px;">1 AFx = $10 Credit</span>
       </button>
       <button class="club-redeem-option ${!isBonus ? 'active' : ''}" data-redeem-type="cash" type="button">
         <strong>Cash</strong>
-        <span class="muted" style="font-size:11.5px;">1 XMC = $3 Balance</span>
+        <span class="muted" style="font-size:11.5px;">1 AFx = $3 Balance</span>
       </button>
     </div>
 
     <form id="club-redeem-form" class="club-calc-card">
       <div class="club-calc-field">
-        <label for="club-redeem-amount">XMC Amount to Redeem</label>
+        <label for="club-redeem-amount">AFx Amount to Redeem</label>
         <input id="club-redeem-amount" class="num" type="number" step="0.01" min="0.01" max="${club.xmcAvailable.toFixed(2)}" value="${club.xmcAvailable > 0 ? club.xmcAvailable.toFixed(2) : '0.00'}" required />
       </div>
       <div class="club-redeem-quick-row">
@@ -3220,7 +3220,7 @@ function renderClubRedeemTab(host) {
     e.preventDefault();
     const amt = parseFloat(amtInput?.value || '0');
     if (!Number.isFinite(amt) || amt <= 0 || amt > club.xmcAvailable + 0.0001) {
-      showToast('Enter a valid XMC amount to redeem', 'error');
+      showToast('Enter a valid AFx amount to redeem', 'error');
       return;
     }
     const clamped = Math.min(amt, club.xmcAvailable);
@@ -3246,7 +3246,7 @@ function renderClubRedeemTab(host) {
     updateAccountMetrics();
     syncClubBalanceEverywhere();
     renderClubRedeemTab(host);
-    showToast(`Redeemed ${clamped.toFixed(2)} XMC for $${usdValue.toFixed(2)} ${isBonus ? 'Trading Bonus' : 'Cash'}!`, 'success');
+    showToast(`Redeemed ${clamped.toFixed(2)} AFx for $${usdValue.toFixed(2)} ${isBonus ? 'Trading Bonus' : 'Cash'}!`, 'success');
   });
 }
 
