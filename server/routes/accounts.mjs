@@ -2,7 +2,9 @@ import {
   getDb,
   uid,
   ensureUserTradingAccounts,
-  createNotification
+  createNotification,
+  randMt5Password,
+  getMt5Config
 } from '../db.mjs';
 
 const ALLOWED_LEVERAGES = [50, 100, 200, 500, 888, 1000];
@@ -20,9 +22,31 @@ function mapTradingAccount(row) {
     currency: row.currency,
     leverage: row.leverage,
     serverName: row.server_name,
+    masterPassword: row.master_password || '',
+    investorPassword: row.investor_password || '',
+    mt5BridgeId: row.mt5_bridge_id || '',
     isActive: Boolean(row.is_active),
     createdAt: row.created_at
   };
+}
+
+async function provisionViaBridge(cfg, payload) {
+  if (!cfg.bridgeUrl) return null;
+  try {
+    const url = `${cfg.bridgeUrl.replace(/\/$/, '')}/accounts`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.bridgeToken) headers.Authorization = `Bearer ${cfg.bridgeToken}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 export async function handleAccountRoutes(
@@ -63,16 +87,47 @@ export async function handleAccountRoutes(
       return true;
     }
 
+    const cfg = getMt5Config();
     const id = uid('acc');
-    const accountNumber = String(10000000 + Math.floor(Math.random() * 89999999));
-    const serverName = accountType === 'demo' ? 'AureliaFx-MT5 Demo' : 'AureliaFx-MT5 4';
+    let accountNumber = String(10000000 + Math.floor(Math.random() * 89999999));
+    let serverName = accountType === 'demo' ? cfg.serverDemo : cfg.serverLive;
+    let masterPassword = randMt5Password('Ax');
+    let investorPassword = randMt5Password('Ro');
+    let mt5BridgeId = '';
     const createdAt = new Date().toISOString();
+
+    const bridgeRes = await provisionViaBridge(cfg, {
+      email: user.email,
+      name: user.name,
+      accountType,
+      tier,
+      leverage,
+      currency,
+      serverName,
+      masterPassword,
+      investorPassword
+    });
+    if (bridgeRes) {
+      if (bridgeRes.login || bridgeRes.accountNumber) {
+        accountNumber = String(bridgeRes.login || bridgeRes.accountNumber);
+      }
+      if (bridgeRes.server || bridgeRes.serverName) {
+        serverName = String(bridgeRes.server || bridgeRes.serverName);
+      }
+      if (bridgeRes.masterPassword || bridgeRes.password) {
+        masterPassword = String(bridgeRes.masterPassword || bridgeRes.password);
+      }
+      if (bridgeRes.investorPassword) {
+        investorPassword = String(bridgeRes.investorPassword);
+      }
+      mt5BridgeId = String(bridgeRes.id || bridgeRes.bridgeId || 'connected');
+    }
 
     db.prepare(`
       INSERT INTO trading_accounts (
-        id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, is_active, created_at
-      ) VALUES (?, ?, ?, ?, 'MT5', ?, ?, ?, ?, 0, ?)
-    `).run(id, user.id, accountNumber, accountType, tier, currency, leverage, serverName, createdAt);
+        id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, mt5_bridge_id, is_active, created_at
+      ) VALUES (?, ?, ?, ?, 'MT5', ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(id, user.id, accountNumber, accountType, tier, currency, leverage, serverName, masterPassword, investorPassword, mt5BridgeId, createdAt);
 
     createNotification(
       user.id,
@@ -82,7 +137,7 @@ export async function handleAccountRoutes(
     );
 
     const row = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(id);
-    sendJson(res, 201, { account: mapTradingAccount(row) });
+    sendJson(res, 201, { account: mapTradingAccount(row), bridgeProvisioned: Boolean(bridgeRes) });
     return true;
   }
 
@@ -105,6 +160,52 @@ export async function handleAccountRoutes(
     db.prepare('UPDATE trading_accounts SET leverage = ? WHERE id = ?').run(leverage, accId);
     const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
     sendJson(res, 200, { account: mapTradingAccount(updated) });
+    return true;
+  }
+
+  const resetPwMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/reset-password$/);
+  if (method === 'POST' && resetPwMatch) {
+    const accId = resetPwMatch[1];
+    const body = await readJsonBody(req);
+    const row = db
+      .prepare('SELECT * FROM trading_accounts WHERE id = ? AND user_id = ?')
+      .get(accId, user.id);
+    if (!row) {
+      sendJson(res, 404, { error: 'Trading account not found' });
+      return true;
+    }
+    const customPw = typeof body.password === 'string' ? body.password.trim() : '';
+    if (customPw && customPw.length < 6) {
+      sendJson(res, 400, { error: 'Password must be at least 6 characters' });
+      return true;
+    }
+    const nextPw = customPw || randMt5Password('Ax');
+    db.prepare('UPDATE trading_accounts SET master_password = ? WHERE id = ?').run(nextPw, accId);
+    const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
+    sendJson(res, 200, { account: mapTradingAccount(updated), masterPassword: nextPw });
+    return true;
+  }
+
+  const roPwMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/readonly-password$/);
+  if (method === 'POST' && roPwMatch) {
+    const accId = roPwMatch[1];
+    const body = await readJsonBody(req);
+    const row = db
+      .prepare('SELECT * FROM trading_accounts WHERE id = ? AND user_id = ?')
+      .get(accId, user.id);
+    if (!row) {
+      sendJson(res, 404, { error: 'Trading account not found' });
+      return true;
+    }
+    const customPw = typeof body.password === 'string' ? body.password.trim() : '';
+    if (customPw && customPw.length < 6) {
+      sendJson(res, 400, { error: 'Read-only password must be at least 6 characters' });
+      return true;
+    }
+    const nextPw = customPw || randMt5Password('Ro');
+    db.prepare('UPDATE trading_accounts SET investor_password = ? WHERE id = ?').run(nextPw, accId);
+    const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
+    sendJson(res, 200, { account: mapTradingAccount(updated), investorPassword: nextPw });
     return true;
   }
 

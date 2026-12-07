@@ -374,6 +374,12 @@ function createSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_analytics_created ON analytics_events(created_at);
+
+    CREATE TABLE IF NOT EXISTS system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all();
@@ -398,6 +404,18 @@ function createSchema(db) {
   }
   if (!hasCol('freeze_reason')) {
     db.exec("ALTER TABLE users ADD COLUMN freeze_reason TEXT DEFAULT ''");
+  }
+
+  const accCols = db.prepare('PRAGMA table_info(trading_accounts)').all();
+  const hasAccCol = (name) => accCols.some((c) => c.name === name);
+  if (!hasAccCol('master_password')) {
+    db.exec("ALTER TABLE trading_accounts ADD COLUMN master_password TEXT DEFAULT ''");
+  }
+  if (!hasAccCol('investor_password')) {
+    db.exec("ALTER TABLE trading_accounts ADD COLUMN investor_password TEXT DEFAULT ''");
+  }
+  if (!hasAccCol('mt5_bridge_id')) {
+    db.exec("ALTER TABLE trading_accounts ADD COLUMN mt5_bridge_id TEXT DEFAULT ''");
   }
 }
 
@@ -619,22 +637,56 @@ export function awardLoyaltyPoints(userId, lots) {
   return { userId, xmpPoints: nextPoints, tier, lifetimeLots: nextLots, updatedAt: now };
 }
 
+export function randMt5Password(prefix = 'Ax') {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let out = prefix;
+  for (let i = 0; i < 8; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out + '!';
+}
+
+export function getMt5Config() {
+  const db = getDb();
+  const rows = db.prepare("SELECT key, value FROM system_settings WHERE key LIKE 'mt5_%'").all();
+  const map = {};
+  for (const r of rows) map[r.key] = r.value;
+  return {
+    serverLive: map.mt5_server_live || 'AureliaFx-MT5 4',
+    serverDemo: map.mt5_server_demo || 'AureliaFx-MT5 Demo',
+    bridgeUrl: map.mt5_bridge_url || '',
+    bridgeToken: map.mt5_bridge_token || ''
+  };
+}
+
 export function ensureUserTradingAccounts(userId) {
   const db = getDb();
   const existing = db
     .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
     .all(userId);
-  if (existing.length > 0) return existing;
+  if (existing.length > 0) {
+    for (const acc of existing) {
+      if (!acc.master_password || !acc.investor_password) {
+        const mp = acc.master_password || randMt5Password('Ax');
+        const ip = acc.investor_password || randMt5Password('Ro');
+        db.prepare('UPDATE trading_accounts SET master_password = ?, investor_password = ? WHERE id = ?').run(mp, ip, acc.id);
+        acc.master_password = mp;
+        acc.investor_password = ip;
+      }
+    }
+    return existing;
+  }
 
+  const cfg = getMt5Config();
   const now = new Date().toISOString();
   const randNum = () => String(10000000 + Math.floor(Math.random() * 89999999));
   const ins = db.prepare(`
     INSERT INTO trading_accounts (
-      id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, is_active, created_at
-    ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?)
+      id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, master_password, investor_password, is_active, created_at
+    ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?, ?, ?)
   `);
-  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, 'AureliaFx-MT5 Demo', 1, now);
-  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, 'AureliaFx-MT5 4', 0, now);
+  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, cfg.serverDemo, randMt5Password('Ax'), randMt5Password('Ro'), 1, now);
+  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, cfg.serverLive, randMt5Password('Ax'), randMt5Password('Ro'), 0, now);
   return db
     .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
     .all(userId);

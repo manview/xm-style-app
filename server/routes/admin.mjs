@@ -746,5 +746,50 @@ export async function handleAdminRoutes(
     return true;
   }
 
+  // 10. MT5 Server & Bridge Configuration
+  if (method === 'GET' && pathname === '/api/admin/mt5-config') {
+    const rows = db.prepare("SELECT key, value, updated_at FROM system_settings WHERE key LIKE 'mt5_%'").all();
+    const map = {};
+    for (const r of rows) map[r.key] = r.value;
+    sendJson(res, 200, {
+      config: {
+        serverLive: map.mt5_server_live || 'AureliaFx-MT5 4',
+        serverDemo: map.mt5_server_demo || 'AureliaFx-MT5 Demo',
+        bridgeUrl: map.mt5_bridge_url || '',
+        bridgeToken: map.mt5_bridge_token || ''
+      }
+    });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/mt5-config') {
+    const body = await readJsonBody(req);
+    const now = new Date().toISOString();
+    const pairs = [
+      ['mt5_server_live', String(body.serverLive || 'AureliaFx-MT5 4').trim()],
+      ['mt5_server_demo', String(body.serverDemo || 'AureliaFx-MT5 Demo').trim()],
+      ['mt5_bridge_url', String(body.bridgeUrl || '').trim()],
+      ['mt5_bridge_token', String(body.bridgeToken || '').trim()]
+    ];
+    const upsert = db.prepare(`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `);
+    for (const [k, v] of pairs) {
+      upsert.run(k, v, now);
+    }
+    sendJson(res, 200, {
+      ok: true,
+      config: {
+        serverLive: pairs[0][1],
+        serverDemo: pairs[1][1],
+        bridgeUrl: pairs[2][1],
+        bridgeToken: pairs[3][1]
+      }
+    });
+    return true;
+  }
+
   return false;
 }
