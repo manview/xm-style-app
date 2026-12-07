@@ -156,25 +156,35 @@ const state = {
   },
 };
 
+const PM_ICONS = {
+  crypto: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#F7931A" fill-opacity="0.16"/><path d="M21.2 14.1c.3-2-1.2-3.1-3.3-3.8l.7-2.7-1.6-.4-.7 2.6-1.3-.3.7-2.6-1.6-.4-.7 2.7-1-.3-2.2-.6-.4 1.7s1.2.3 1.2.3c.6.2.8.6.7 1l-.8 3.2v.1l-1.1 4.4c-.1.2-.3.5-.8.4 0 0-1.2-.3-1.2-.3l-.8 1.9 2.1.5 1.1.3-.7 2.8 1.6.4.7-2.7 1.3.3-.7 2.7 1.6.4.7-2.8c2.8.5 4.9.3 5.8-2.2.7-2-.1-3.2-1.5-3.9 1.1-.3 1.9-1 2.1-2.5zm-3.8 5.2c-.5 2-3.9.9-5 .6l.9-3.6c1.1.3 4.6.8 4.1 3zm.5-5.3c-.5 1.8-3.3.9-4.2.7l.8-3.3c.9.2 3.9.6 3.4 2.6z" fill="#F7931A"/></svg>`,
+  binance: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#F3BA2F" fill-opacity="0.16"/><path d="M16 8.5l3.6 3.6-1.9 1.9-1.7-1.7-1.7 1.7-1.9-1.9L16 8.5zm-5.6 5.6L12.3 16l-1.9 1.9L8.5 16l1.9-1.9zm11.2 0L23.5 16l-1.9 1.9-1.9-1.9 1.9-1.9zM16 14.1l1.9 1.9-1.9 1.9-1.9-1.9 1.9-1.9zm0 9.4l-3.6-3.6 1.9-1.9 1.7 1.7 1.7-1.7 1.9 1.9-3.6 3.6z" fill="#F3BA2F"/></svg>`,
+  usdt: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#26A17B" fill-opacity="0.16"/><path d="M17.3 16.9v-.1c-.1 0-.7.1-1.3.1s-1.2-.1-1.3-.1v.1c-2.6.1-4.5.6-4.5 1.1 0 .6 1.9 1 4.5 1.1v3.6h2.6v-3.6c2.6-.1 4.5-.6 4.5-1.1 0-.5-1.9-1-4.5-1.1zm0-1.7v-2.1h3.6V10.5H11.1v2.6h3.6v2.1c-2.9.1-5.1.7-5.1 1.4 0 .7 2.2 1.3 5.1 1.4v-.7c-2.2-.1-3.8-.5-3.8-.8 0-.4 1.6-.7 3.8-.8h2.6c2.2.1 3.8.5 3.8.8 0 .4-1.6.7-3.8.8v.7c2.9-.1 5.1-.7 5.1-1.4 0-.7-2.2-1.3-5.1-1.4z" fill="#26A17B"/></svg>`,
+  upi: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#6366F1" fill-opacity="0.18"/><path d="M11 10.5h9M11 14.5h9M16.5 10.5c1.9 0 3.2 1.1 3.2 2.9 0 1.8-1.3 3-3.4 3H12l5.8 6.1" stroke="#818CF8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  imps: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#3B82F6" fill-opacity="0.18"/><path d="M17.5 8.5L10.5 17h5.5l-1.5 6.5 7-8.5H16l1.5-6.5z" fill="#60A5FA"/></svg>`,
+  bank: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#0EA5E9" fill-opacity="0.16"/><path d="M8.5 13.5L16 9l7.5 4.5H8.5zM10.5 15.5v5M14.2 15.5v5M17.8 15.5v5M21.5 15.5v5M8.5 22.5h15" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  volet: `<svg viewBox="0 0 32 32" width="24" height="24" fill="none"><circle cx="16" cy="16" r="15" fill="#94A3B8" fill-opacity="0.16"/><path d="M11 10.5l5 11 5-11" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
 const DEPOSIT_METHODS = [
-  { id: 'Cryptocurrencies', name: 'Cryptocurrencies', sub: 'Instant • 0% fee', icon: '₿' },
-  { id: 'Binance Pay', name: 'Binance Pay', sub: 'Instant • 0% fee', icon: '◈' },
-  { id: 'USDT', name: 'USDT', sub: 'TRC20 / ERC20', icon: '₮' },
-  { id: 'UPI', name: 'UPI', sub: 'Instant • INR/USD', icon: '₹' },
-  { id: 'IMPS', name: 'IMPS', sub: 'Fast Bank Transfer', icon: '⇄' },
-  { id: 'Online Bank Transfer', name: 'Online Bank Transfer', sub: 'Local Bank • 0% fee', icon: '🏦' },
+  { id: 'Cryptocurrencies', name: 'Cryptocurrencies', sub: 'Instant • 0% fee', icon: PM_ICONS.crypto },
+  { id: 'Binance Pay', name: 'Binance Pay', sub: 'Instant • 0% fee', icon: PM_ICONS.binance },
+  { id: 'USDT', name: 'USDT', sub: 'TRC20 / ERC20', icon: PM_ICONS.usdt },
+  { id: 'UPI', name: 'UPI', sub: 'Instant • INR/USD', icon: PM_ICONS.upi },
+  { id: 'IMPS', name: 'IMPS', sub: 'Fast Bank Transfer', icon: PM_ICONS.imps },
+  { id: 'Online Bank Transfer', name: 'Online Bank Transfer', sub: 'Local Bank • 0% fee', icon: PM_ICONS.bank },
 ];
 
 const USD_TO_INR_RATE = 91.2592;
 
 const WITHDRAWAL_METHODS = {
   saved: [
-    { id: 'Online Bank Transfer', name: 'Online Bank Transfer', sub: 'Saved • 1-24h', icon: '🏦', disabled: false },
-    { id: 'Binance Pay', name: 'Binance Pay', sub: 'Instant • 0% fee', icon: '◈', disabled: false },
-    { id: 'Cryptocurrency', name: 'Cryptocurrency', sub: 'USDT / BTC • 0% fee', icon: '₿', disabled: false },
+    { id: 'Online Bank Transfer', name: 'Online Bank Transfer', sub: 'Saved • 1-24h', icon: PM_ICONS.bank, disabled: false },
+    { id: 'Binance Pay', name: 'Binance Pay', sub: 'Instant • 0% fee', icon: PM_ICONS.binance, disabled: false },
+    { id: 'Cryptocurrency', name: 'Cryptocurrency', sub: 'USDT / BTC • 0% fee', icon: PM_ICONS.crypto, disabled: false },
   ],
   disabled: [
-    { id: 'Volet.com', name: 'Volet.com', sub: 'Unavailable', icon: 'V', disabled: true },
+    { id: 'Volet.com', name: 'Volet.com', sub: 'Unavailable', icon: PM_ICONS.volet, disabled: true },
   ],
 };
 
