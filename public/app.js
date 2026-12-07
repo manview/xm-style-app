@@ -632,7 +632,7 @@ function renderAccountSheet() {
               <span class="account-sheet-name">${acct.name}</span>
               <span class="account-sheet-pill ${acct.pillClass}">${acct.badge}</span>
             </div>
-            <div class="account-sheet-sub">#${acct.id}, Bonus, MT5</div>
+            <div class="account-sheet-sub">#${acct.id}, MT5</div>
           </div>
           <div class="account-sheet-right">
             <span class="account-sheet-bal num">${fmtMoney(acct.balance)}</span>
