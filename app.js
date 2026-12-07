@@ -2570,47 +2570,436 @@ async function openMt5CredentialsModal(accountOverride = null, focusSection = 'd
   modal.classList.remove('hidden');
 }
 
-function handleManageSetting(settingKey) {
+const COPY_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+const EYE_OFF_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+const EYE_ON_SVG = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
+async function openManageSubScreen(screenKey) {
+  let acc = getActiveMt5Account();
+  if (!acc || !acc.masterPassword) {
+    try {
+      const res = await api('/api/accounts');
+      state.accountsList = res.accounts || [];
+      acc = getActiveMt5Account();
+    } catch {
+      // keep fallback
+    }
+  }
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
+  const accId = acc?.id || meta.accountId || '';
+  const accNum = acc?.accountNumber || meta.id || '—';
+  const accName = acc?.tier || meta.name || (state.accountMode === 'live' ? 'Bonus' : 'AFX-DEMO');
+  const serverName = acc?.serverName || meta.serverName || (state.accountMode === 'demo' ? 'AureliaFx-MT5 Demo' : 'AureliaFx-MT5 4');
+  const masterPw = acc?.masterPassword || meta.masterPassword || '';
+  const curLev = parseInt(acc?.leverage || meta.leverage || '500', 10) || 500;
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const modal = $('manage-sub-modal');
+  const body = $('manage-sub-body');
+  const footer = $('manage-sub-footer');
+  if (!modal || !body || !footer) return;
+
+  footer.classList.add('hidden');
+  footer.innerHTML = '';
+
+  if (screenKey === 'login-details') {
+    let showPw = false;
+    const renderLogin = () => {
+      body.innerHTML = `
+        <h2 class="manage-sub-title">MetaTrader Login Details</h2>
+        <div class="xm-field-box">
+          <div class="xm-field-col">
+            <span class="xm-field-label">Server</span>
+            <div class="xm-field-val">${esc(serverName)}</div>
+          </div>
+          <button type="button" class="xm-field-icon-btn js-sub-copy" data-copy="${esc(serverName)}" aria-label="Copy Server">${COPY_SVG}</button>
+        </div>
+        <div class="xm-field-box">
+          <div class="xm-field-col">
+            <span class="xm-field-label">MT ID</span>
+            <div class="xm-field-val num">${esc(accNum)}</div>
+          </div>
+          <button type="button" class="xm-field-icon-btn js-sub-copy" data-copy="${esc(accNum)}" aria-label="Copy MT ID">${COPY_SVG}</button>
+        </div>
+        <div class="xm-field-box">
+          <div class="xm-field-col">
+            <span class="xm-field-label">Password</span>
+            <div class="xm-field-val num">${showPw ? esc(masterPw || '—') : '•••••••••••'}</div>
+          </div>
+          <button type="button" class="xm-field-icon-btn" id="sub-login-eye" aria-label="Toggle Password">${showPw ? EYE_ON_SVG : EYE_OFF_SVG}</button>
+          <button type="button" class="xm-field-icon-btn js-sub-copy" data-copy="${esc(masterPw)}" aria-label="Copy Password">${COPY_SVG}</button>
+        </div>
+        <p class="manage-sub-desc">
+          You will need these details to log in to MetaTrader. If you forget your MetaTrader password, you can
+          <button type="button" class="xm-inline-link" id="sub-go-change-pw">change it</button> at any time.
+        </p>
+      `;
+      body.querySelectorAll('.js-sub-copy').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.copy || '';
+          if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(() => {});
+          showToast('Copied to clipboard', 'info');
+        });
+      });
+      $('sub-login-eye')?.addEventListener('click', () => {
+        showPw = !showPw;
+        renderLogin();
+      });
+      $('sub-go-change-pw')?.addEventListener('click', () => openManageSubScreen('change-password'));
+    };
+    renderLogin();
+  } else if (screenKey === 'change-password') {
+    body.innerHTML = `
+      <h2 class="manage-sub-title">Change Trading Account Password</h2>
+      <div class="manage-sub-acct num">${esc(accName)} (${esc(accNum)})</div>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <input id="sub-master-pw-input" class="xm-field-input" type="password" minlength="6" placeholder="New Trading Account Password" autocomplete="new-password" />
+        </div>
+        <button type="button" class="xm-field-icon-btn" id="sub-master-eye" aria-label="Show Password">${EYE_OFF_SVG}</button>
+      </div>
+      <p class="manage-sub-desc">This password grants access to your account on trading platforms.</p>
+    `;
+    footer.classList.remove('hidden');
+    footer.innerHTML = `<button type="button" id="sub-master-submit" class="manage-sub-cta" disabled>Change Password</button>`;
+
+    const input = $('sub-master-pw-input');
+    const eye = $('sub-master-eye');
+    const cta = $('sub-master-submit');
+    input?.addEventListener('input', () => {
+      cta.disabled = input.value.trim().length < 6;
+    });
+    eye?.addEventListener('click', () => {
+      const nextType = input.type === 'password' ? 'text' : 'password';
+      input.type = nextType;
+      eye.innerHTML = nextType === 'text' ? EYE_ON_SVG : EYE_OFF_SVG;
+    });
+    cta?.addEventListener('click', async () => {
+      if (!accId) return showToast('Account not found', 'error');
+      cta.disabled = true;
+      try {
+        const res = await api(`/api/accounts/${encodeURIComponent(accId)}/reset-password`, {
+          method: 'POST',
+          body: JSON.stringify({ password: input.value.trim() }),
+        });
+        if (res.account) {
+          state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          if (state.accountMeta[state.accountMode]?.accountId === accId) {
+            state.accountMeta[state.accountMode].masterPassword = res.masterPassword || res.account.masterPassword;
+          }
+        }
+        showToast('Trading account password updated', 'success');
+        modal.classList.add('hidden');
+      } catch (err) {
+        showToast(err.message || 'Could not update password', 'error');
+        cta.disabled = false;
+      }
+    });
+  } else if (screenKey === 'change-leverage') {
+    const allowed = [50, 100, 200, 500, 888, 1000];
+    body.innerHTML = `
+      <h2 class="manage-sub-title">Change Leverage</h2>
+      <div class="manage-sub-acct num">${esc(accName)} (${esc(accNum)})</div>
+      <p class="manage-sub-desc">
+        Trading leveraged CFDs allows you to trade larger amounts with a small initial investment by borrowing from your broker.
+        <button type="button" class="xm-info-q-btn" id="sub-lev-q" aria-label="How it works">?</button>
+      </p>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Leverage</span>
+          <select id="sub-lev-select" class="xm-field-select num">
+            ${allowed.map((v) => `<option value="${v}" ${v === curLev ? 'selected' : ''}>${v}:1</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div id="sub-lev-howitworks" class="xm-howitworks-card hidden">
+        <div class="xm-howitworks-handle"></div>
+        <div style="font-size:16px;font-weight:700;color:var(--text-primary);margin-bottom:8px;">How it works</div>
+        <p class="manage-sub-desc" style="margin-bottom:0;">
+          For instance, with 100:1 leverage, \$1,000 controls \$100,000 in the market. This can amplify profits but also increases the risk of larger losses, making careful risk management essential.
+        </p>
+      </div>
+    `;
+    footer.classList.remove('hidden');
+    footer.innerHTML = `<button type="button" id="sub-lev-submit" class="manage-sub-cta" disabled>Change Leverage</button>`;
+
+    const sel = $('sub-lev-select');
+    const cta = $('sub-lev-submit');
+    $('sub-lev-q')?.addEventListener('click', () => {
+      $('sub-lev-howitworks')?.classList.toggle('hidden');
+    });
+    sel?.addEventListener('change', () => {
+      cta.disabled = Number(sel.value) === curLev;
+    });
+    cta?.addEventListener('click', async () => {
+      const nextLev = Number(sel.value);
+      cta.disabled = true;
+      try {
+        if (accId) {
+          const res = await api(`/api/accounts/${encodeURIComponent(accId)}/leverage`, {
+            method: 'PATCH',
+            body: JSON.stringify({ leverage: nextLev }),
+          });
+          if (res.account) {
+            state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          }
+        }
+        meta.leverage = `${nextLev}:1`;
+        renderManageModal();
+        showToast(`Leverage updated to ${nextLev}:1`, 'success');
+        modal.classList.add('hidden');
+      } catch (err) {
+        showToast(err.message || 'Could not update leverage', 'error');
+        cta.disabled = false;
+      }
+    });
+  } else if (screenKey === 'change-name') {
+    body.innerHTML = `
+      <h2 class="manage-sub-title">Change Account Name</h2>
+      <div class="manage-sub-acct num">${esc(accName)} (${esc(accNum)})</div>
+      <p class="manage-sub-desc">
+        Give your account a nickname. This will help you to differentiate between your trading accounts, which will make it easier to manage strategies, asset classes or take actions on your account.
+      </p>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Account Name</span>
+          <input id="sub-name-input" class="xm-field-input" type="text" maxlength="32" value="${esc(accName)}" />
+        </div>
+      </div>
+    `;
+    footer.classList.remove('hidden');
+    footer.innerHTML = `<button type="button" id="sub-name-submit" class="manage-sub-cta" disabled>Change Name</button>`;
+
+    const input = $('sub-name-input');
+    const cta = $('sub-name-submit');
+    input?.addEventListener('input', () => {
+      const val = input.value.trim();
+      cta.disabled = !val || val === accName;
+    });
+    cta?.addEventListener('click', async () => {
+      const nextName = input.value.trim();
+      if (!nextName) return;
+      cta.disabled = true;
+      try {
+        if (accId) {
+          const res = await api(`/api/accounts/${encodeURIComponent(accId)}/name`, {
+            method: 'PATCH',
+            body: JSON.stringify({ name: nextName }),
+          });
+          if (res.account) {
+            state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          }
+        }
+        meta.name = nextName;
+        renderManageModal();
+        showToast(`Account renamed to ${nextName}`, 'success');
+        modal.classList.add('hidden');
+      } catch (err) {
+        showToast(err.message || 'Could not rename account', 'error');
+        cta.disabled = false;
+      }
+    });
+  } else if (screenKey === 'readonly-password') {
+    body.innerHTML = `
+      <h2 class="manage-sub-title">Set Read-Only Password</h2>
+      <div class="manage-sub-acct num">${esc(accName)} (${esc(accNum)})</div>
+      <p class="manage-sub-desc">
+        You can share this password for read-only access to your trading account. It allows viewing your activity on trading platforms without the ability to trade or manage the account.
+      </p>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <input id="sub-ro-pw-input" class="xm-field-input" type="password" minlength="6" placeholder="New Read-Only Password" autocomplete="new-password" />
+        </div>
+        <button type="button" class="xm-field-icon-btn" id="sub-ro-eye" aria-label="Show Password">${EYE_OFF_SVG}</button>
+      </div>
+      <p class="manage-sub-desc">Your Read-Only Password must differ from your Trading Account Password.</p>
+    `;
+    footer.classList.remove('hidden');
+    footer.innerHTML = `<button type="button" id="sub-ro-submit" class="manage-sub-cta" disabled>Change Password</button>`;
+
+    const input = $('sub-ro-pw-input');
+    const eye = $('sub-ro-eye');
+    const cta = $('sub-ro-submit');
+    input?.addEventListener('input', () => {
+      const val = input.value.trim();
+      cta.disabled = val.length < 6 || (masterPw && val === masterPw);
+    });
+    eye?.addEventListener('click', () => {
+      const nextType = input.type === 'password' ? 'text' : 'password';
+      input.type = nextType;
+      eye.innerHTML = nextType === 'text' ? EYE_ON_SVG : EYE_OFF_SVG;
+    });
+    cta?.addEventListener('click', async () => {
+      if (!accId) return showToast('Account not found', 'error');
+      const val = input.value.trim();
+      if (masterPw && val === masterPw) {
+        return showToast('Read-Only Password must differ from Master Password', 'error');
+      }
+      cta.disabled = true;
+      try {
+        const res = await api(`/api/accounts/${encodeURIComponent(accId)}/readonly-password`, {
+          method: 'POST',
+          body: JSON.stringify({ password: val }),
+        });
+        if (res.account) {
+          state.accountsList = (state.accountsList || []).map((a) => (a.id === accId ? res.account : a));
+          if (state.accountMeta[state.accountMode]?.accountId === accId) {
+            state.accountMeta[state.accountMode].investorPassword = res.investorPassword || res.account.investorPassword;
+          }
+        }
+        showToast('Read-only password updated', 'success');
+        modal.classList.add('hidden');
+      } catch (err) {
+        showToast(err.message || 'Could not update read-only password', 'error');
+        cta.disabled = false;
+      }
+    });
+  } else if (screenKey === 'tx-history') {
+    const modeLabel = state.accountMode === 'live' ? 'Real' : 'Demo';
+    const balanceVal = Number(state.wallet?.balance ?? 0).toFixed(2);
+    let activeCat = 'DEPOSIT';
+    let activeRange = 'Today';
+    let searchTerm = '';
+
+    const todayStr = new Date().toLocaleDateString('en-GB');
+    const filterTxs = () => {
+      const all = (state.transactions || []).filter((tx) => {
+        if (tx.accountType && tx.accountType !== state.accountMode) return false;
+        const t = String(tx.type || '').toUpperCase();
+        const st = String(tx.status || '').toUpperCase();
+        if (activeCat === 'DEPOSIT' && t !== 'DEPOSIT') return false;
+        if (activeCat === 'WITHDRAWAL' && !(t === 'WITHDRAWAL' && st !== 'PENDING')) return false;
+        if (activeCat === 'PENDING_WITHDRAWAL' && !(t === 'WITHDRAWAL' && st === 'PENDING')) return false;
+        if (activeCat === 'OTHERS' && (t === 'DEPOSIT' || t === 'WITHDRAWAL')) return false;
+
+        const dt = new Date(tx.createdAt || tx.created_at || Date.now());
+        const now = new Date();
+        if (activeRange === 'Today') {
+          if (dt.toDateString() !== now.toDateString()) return false;
+        } else if (activeRange !== 'Custom') {
+          const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[activeRange] || 12;
+          const cutoff = new Date(now);
+          cutoff.setMonth(cutoff.getMonth() - months);
+          if (dt < cutoff) return false;
+        }
+        if (searchTerm) {
+          const q = searchTerm.toLowerCase();
+          const hay = `${tx.method || ''} ${tx.reference || ''} ${tx.status || ''} ${tx.amount || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      return all;
+    };
+
+    const renderTxHist = () => {
+      const rows = filterTxs();
+      const cats = [
+        ['DEPOSIT', 'Deposits'],
+        ['WITHDRAWAL', 'Withdrawals'],
+        ['PENDING_WITHDRAWAL', 'Pending Withdrawals'],
+        ['OTHERS', 'Others'],
+      ];
+      const ranges = ['Today', '1m', '3m', '6m', '1y'];
+
+      body.innerHTML = `
+        <h2 class="manage-sub-title">Transactions History</h2>
+        <div class="txh-acct-card">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+            <strong style="font-size:15px;">${esc(accName)}</strong>
+            <span class="manage-outline-badge ${state.accountMode === 'live' ? 'real' : 'demo'}">${modeLabel}</span>
+          </div>
+          <div class="num" style="font-size:17px;font-weight:700;margin-bottom:3px;">${balanceVal} USD</div>
+          <div class="muted num" style="font-size:13px;">#${esc(accNum)}</div>
+        </div>
+
+        <div class="txh-pills-row">
+          ${cats.map(([k, lbl]) => `<button type="button" class="txh-pill ${activeCat === k ? 'active' : ''}" data-tx-cat="${k}">${lbl}</button>`).join('')}
+        </div>
+
+        <div class="txh-range-row">
+          <div class="txh-range-tabs">
+            ${ranges.map((r) => `<button type="button" class="txh-range-tab ${activeRange === r ? 'active' : ''}" data-tx-range="${r}">${r}</button>`).join('')}
+          </div>
+          <button type="button" class="txh-range-tab ${activeRange === 'Custom' ? 'active' : ''}" data-tx-range="Custom">Custom ⌄</button>
+        </div>
+
+        <div class="txh-date-chip num">${todayStr}</div>
+
+        <div class="txh-search-box">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" style="opacity:0.6;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="txh-search-input" type="search" placeholder="Search" value="${esc(searchTerm)}" />
+        </div>
+
+        <div id="txh-list-wrap">
+          ${rows.length === 0
+            ? `<div class="txh-empty-state">
+                <div class="txh-empty-rings"><span></span></div>
+                <div style="font-size:14px;line-height:1.45;max-width:250px;">We could not find any transactions for the selected date</div>
+              </div>`
+            : rows.map((tx) => `
+              <div class="xm-field-box" style="margin-bottom:10px;">
+                <div class="xm-field-col">
+                  <div style="font-weight:600;font-size:14px;">${esc(tx.type || 'TX')} • ${esc(tx.method || 'Wallet')}</div>
+                  <div class="muted" style="font-size:11.5px;">${new Date(tx.createdAt || tx.created_at).toLocaleString()}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="num" style="font-weight:700;font-size:14px;">${fmtMoney(tx.amount)}</div>
+                  <span class="status-pill ${String(tx.status || '').toLowerCase()}" style="font-size:10.5px;padding:2px 7px;">${esc(tx.status || 'DONE')}</span>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      `;
+
+      body.querySelectorAll('[data-tx-cat]').forEach((b) => {
+        b.addEventListener('click', () => {
+          activeCat = b.dataset.txCat;
+          renderTxHist();
+        });
+      });
+      body.querySelectorAll('[data-tx-range]').forEach((b) => {
+        b.addEventListener('click', () => {
+          activeRange = b.dataset.txRange;
+          renderTxHist();
+        });
+      });
+      $('txh-search-input')?.addEventListener('input', (e) => {
+        searchTerm = e.target.value;
+        const wrap = $('txh-list-wrap');
+        if (!wrap) return;
+        const filtered = filterTxs();
+        wrap.innerHTML = filtered.length === 0
+          ? `<div class="txh-empty-state"><div class="txh-empty-rings"><span></span></div><div style="font-size:14px;line-height:1.45;max-width:250px;">We could not find any transactions for the selected date</div></div>`
+          : filtered.map((tx) => `
+              <div class="xm-field-box" style="margin-bottom:10px;">
+                <div class="xm-field-col">
+                  <div style="font-weight:600;font-size:14px;">${esc(tx.type || 'TX')} • ${esc(tx.method || 'Wallet')}</div>
+                  <div class="muted" style="font-size:11.5px;">${new Date(tx.createdAt || tx.created_at).toLocaleString()}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="num" style="font-weight:700;font-size:14px;">${fmtMoney(tx.amount)}</div>
+                  <span class="status-pill ${String(tx.status || '').toLowerCase()}" style="font-size:10.5px;padding:2px 7px;">${esc(tx.status || 'DONE')}</span>
+                </div>
+              </div>
+            `).join('');
+      });
+    };
+    renderTxHist();
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function handleManageSetting(settingKey) {
   switch (settingKey) {
     case 'login-details':
-      openMt5CredentialsModal(null, 'details');
-      break;
     case 'change-password':
-      openMt5CredentialsModal(null, 'master');
-      break;
-    case 'change-leverage': {
-      const levels = [100, 500, 1000];
-      const curNum = parseInt(String(meta.leverage || '500:1'), 10) || 500;
-      const idx = levels.indexOf(curNum);
-      const nextNum = levels[(idx + 1) % levels.length];
-      meta.leverage = `${nextNum}:1`;
-      renderManageModal();
-      const targetAcc = (state.accountsList || []).find((a) => a.accountType === state.accountMode) || null;
-      const accId = meta.accountId || targetAcc?.id;
-      if (accId) {
-        api(`/api/accounts/${encodeURIComponent(accId)}/leverage`, {
-          method: 'PATCH',
-          body: JSON.stringify({ leverage: nextNum }),
-        }).catch(() => {});
-      }
-      showToast(`Leverage updated to ${meta.leverage}`, 'success');
-      break;
-    }
-    case 'change-name': {
-      const defaults = state.accountMode === 'live' ? ['Bonus', 'Aurelia Ultra Low', 'Standard'] : ['AFX-DEMO', 'Scalp-Demo', 'Swing-Demo'];
-      const idx = defaults.indexOf(meta.name);
-      meta.name = defaults[(idx + 1) % defaults.length];
-      renderManageModal();
-      showToast(`Account renamed to ${meta.name}`, 'success');
-      break;
-    }
+    case 'change-leverage':
+    case 'change-name':
     case 'readonly-password':
-      openMt5CredentialsModal(null, 'investor');
-      break;
     case 'tx-history':
-      $('manage-modal').classList.add('hidden');
-      openWalletModal('transfer', { scrollToHistory: true });
+      openManageSubScreen(settingKey);
       break;
     case 'close-account':
       showToast('Account closure requires confirmation via Support', 'error');
@@ -4296,6 +4685,11 @@ function bindEvents() {
   });
 
   // Modal close buttons & backdrop clicks
+  $('manage-sub-back')?.addEventListener('click', () => $('manage-sub-modal')?.classList.add('hidden'));
+  $('manage-sub-close')?.addEventListener('click', () => {
+    $('manage-sub-modal')?.classList.add('hidden');
+    $('manage-modal')?.classList.add('hidden');
+  });
   $('mt5-creds-close')?.addEventListener('click', () => $('mt5-creds-modal')?.classList.add('hidden'));
   $('wallet-modal-close').addEventListener('click', () => $('wallet-modal').classList.add('hidden'));
   $('symbol-picker-close').addEventListener('click', () => $('symbol-picker-modal').classList.add('hidden'));
