@@ -132,6 +132,7 @@ async function renderView() {
     else if (currentView === 'positions') await renderPositions(container);
     else if (currentView === 'tickets') await renderTickets(container);
     else if (currentView === 'analytics') await renderAnalytics(container);
+    else if (currentView === 'seo') await renderOpenSeo(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -517,6 +518,124 @@ async function renderAnalytics(container) {
       ctx.fillText(d.day, x + 2, h - 8);
     });
   }
+}
+
+async function renderOpenSeo(container) {
+  const [auditsRes, kwRes, aiRes] = await Promise.all([
+    api('/api/admin/seo/audits'),
+    api('/api/admin/seo/keywords'),
+    api('/api/admin/seo/ai-visibility')
+  ]);
+  const r = aiRes.readiness || {};
+
+  container.innerHTML = `
+    <div class="panel-group">
+      <div class="card-panel">
+        <div class="card-panel-icon icon-blue">🤖</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">AI Visibility Engine</div>
+          <div class="card-panel-num" style="font-size:15px">${aiRes.provider}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-green">📄</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">robots.txt / sitemap.xml</div>
+          <div class="card-panel-num">${r.robotsTxt ? '✅' : '❌'} / ${r.sitemapXml ? '✅' : '❌'}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-gold">🏷️</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">JSON-LD / OpenGraph</div>
+          <div class="card-panel-num">${r.jsonLdSchema ? '✅' : '❌'} / ${r.openGraph ? '✅' : '❌'}</div>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="card-panel-icon icon-red">🔑</div>
+        <div class="card-panel-desc">
+          <div class="card-panel-text">Tracked Keywords</div>
+          <div class="card-panel-num">${(kwRes.keywords || []).length}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header">
+        <h3>Site Audit (Semrush / OpenSEO Style)</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="seo-audit-url" class="el-input" style="min-width:240px;" value="${window.location.origin}/" placeholder="https://..." />
+          <button id="seo-run-audit-btn" class="el-btn el-btn-primary el-btn-small">Run Site Audit</button>
+        </div>
+      </div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>URL</th><th>Score</th><th>Title</th><th>Load</th><th>Issues</th><th>Time</th></tr></thead>
+          <tbody>
+            ${auditsRes.audits.length ? auditsRes.audits.map((a) => `
+              <tr>
+                <td><code>${a.url}</code></td>
+                <td><span class="el-tag ${a.score >= 80 ? 'tag-success' : a.score >= 50 ? 'tag-warning' : 'tag-danger'}">${a.score}/100</span></td>
+                <td>${a.title || '—'}</td>
+                <td>${a.load_ms || a.loadMs || 0} ms</td>
+                <td>${(a.issues || []).map((i) => i.check).join('; ') || 'No issues'}</td>
+                <td>${fmtDate(a.created_at || a.createdAt)}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="6">Click "Run Site Audit" to inspect your site SEO health.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="el-card">
+      <div class="el-card-header">
+        <h3>Keyword Research & Rank Tracker</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="seo-kw-input" class="el-input" placeholder="e.g. forex trading app" />
+          <button id="seo-kw-btn" class="el-btn el-btn-success el-btn-small">Research & Track</button>
+        </div>
+      </div>
+      <div class="el-card-body">
+        <table class="el-table">
+          <thead><tr><th>Keyword</th><th>Volume</th><th>KD %</th><th>Rank</th><th>Action</th></tr></thead>
+          <tbody>
+            ${kwRes.keywords.length ? kwRes.keywords.map((k) => `
+              <tr>
+                <td><strong>${k.keyword}</strong></td>
+                <td>${Number(k.search_volume || 0).toLocaleString()}</td>
+                <td><span class="el-tag ${k.difficulty < 40 ? 'tag-success' : 'tag-warning'}">${k.difficulty}%</span></td>
+                <td>#${k.current_rank || '—'}</td>
+                <td><button class="el-btn el-btn-small el-btn-danger" data-del-kw="${k.id}">Remove</button></td>
+              </tr>
+            `).join('') : '<tr><td colspan="5">Enter a seed keyword above to generate & track keywords.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('seo-run-audit-btn').onclick = async () => {
+    const url = $('seo-audit-url').value.trim();
+    const res = await api('/api/admin/seo/audit', { method: 'POST', body: JSON.stringify({ url }) });
+    showToast(`Site Audit Score: ${res.audit.score}/100`);
+    renderOpenSeo(container);
+  };
+
+  $('seo-kw-btn').onclick = async () => {
+    const keyword = $('seo-kw-input').value.trim();
+    if (!keyword) return showToast('Enter a keyword first');
+    await api('/api/admin/seo/keywords', { method: 'POST', body: JSON.stringify({ keyword }) });
+    showToast(`Researched & tracked "${keyword}"`);
+    renderOpenSeo(container);
+  };
+
+  container.querySelectorAll('[data-del-kw]').forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/admin/seo/keywords/${b.dataset.delKw}`, { method: 'DELETE' });
+      showToast('Keyword removed');
+      renderOpenSeo(container);
+    };
+  });
 }
 
 // Boot
