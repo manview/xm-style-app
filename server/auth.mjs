@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { getDb, DATA_DIR, uid, ensureUserWallets, mapUser } from './db.mjs';
+import { getDb, DATA_DIR, uid, ensureUserWallets, mapUser, createNotification } from './db.mjs';
 import { getWalletSummary } from './routes/trading.mjs';
 
 const SECRET_FILE = path.join(DATA_DIR, '.secret');
@@ -172,6 +172,88 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       user: sanitizeUser(user),
       wallets: { demo, live, activeAccount: user.activeAccount || 'demo' }
     });
+    return true;
+  }
+
+  if (method === 'PATCH' && pathname === '/api/auth/profile') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const fullName = body.fullName !== undefined ? String(body.fullName).trim() : user.fullName;
+    const phone = body.phone !== undefined ? String(body.phone).trim() : user.phone;
+    const country = body.country !== undefined ? String(body.country).trim().toUpperCase().slice(0, 8) : user.country;
+    const language = body.language !== undefined ? String(body.language).trim().toLowerCase().slice(0, 8) : user.language;
+
+    if (!fullName || fullName.length < 2) {
+      sendJson(res, 400, { error: 'fullName must be at least 2 characters' });
+      return true;
+    }
+
+    db.prepare('UPDATE users SET full_name = ?, phone = ?, country = ?, language = ? WHERE id = ?').run(
+      fullName,
+      phone,
+      country || 'IN',
+      language || 'en',
+      user.id
+    );
+    const updated = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id));
+    sendJson(res, 200, { user: sanitizeUser(updated) });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/change-password') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (!verifyPassword(currentPassword, user.passwordHash)) {
+      sendJson(res, 400, { error: 'Current password is incorrect' });
+      return true;
+    }
+    if (newPassword.length < 6) {
+      sendJson(res, 400, { error: 'New password must be at least 6 characters' });
+      return true;
+    }
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id);
+    createNotification(user.id, 'Security Update', 'Your account password was changed successfully.', 'SECURITY');
+    sendJson(res, 200, { ok: true, message: 'Password updated' });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/demo-reset') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const openCount = db
+      .prepare("SELECT COUNT(*) AS cnt FROM positions WHERE user_id = ? AND account_type = 'demo' AND status = 'OPEN'")
+      .get(user.id);
+    if ((openCount?.cnt || 0) > 0) {
+      sendJson(res, 400, { error: 'Close all open demo positions before resetting balance' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const targetBalance = Math.min(1000000, Math.max(100, Number(body.balance) || 10000));
+    ensureUserWallets(user.id);
+    db.prepare("UPDATE wallets SET balance = ?, locked_margin = 0 WHERE user_id = ? AND account_type = 'demo'").run(
+      targetBalance,
+      user.id
+    );
+    createNotification(
+      user.id,
+      'Demo Balance Reset',
+      `Demo account balance has been reset to $${targetBalance.toLocaleString('en-US')}.`,
+      'FUNDS'
+    );
+    sendJson(res, 200, { demo: getWalletSummary(user.id, 'demo') });
     return true;
   }
 

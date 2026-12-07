@@ -1,4 +1,12 @@
-import { getDb, uid, roundPrice, mapKycDocument } from '../db.mjs';
+import {
+  getDb,
+  uid,
+  roundPrice,
+  mapKycDocument,
+  createNotification,
+  ensureUserWallets,
+  awardLoyaltyPoints
+} from '../db.mjs';
 import { INSTRUMENTS, marketState, fetchCandles } from '../markets.mjs';
 
 const SOCIAL_LEADERS = [
@@ -404,6 +412,321 @@ export async function handleModuleRoutes(
     const body = await readJsonBody(req);
     const analysis = await analyzeSymbol(body.symbol, body.question);
     sendJson(res, 200, analysis);
+    return true;
+  }
+
+  // --- Social Copy Trading ---
+  if (method === 'GET' && pathname === '/api/social/following') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const db = getDb();
+    const rows = db
+      .prepare("SELECT * FROM copy_subscriptions WHERE user_id = ? AND status = 'ACTIVE' ORDER BY created_at DESC")
+      .all(user.id);
+    sendJson(res, 200, { subscriptions: rows });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/social/follow') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const leader = SOCIAL_LEADERS.find((l) => l.id === body.leaderId);
+    if (!leader) {
+      sendJson(res, 404, { error: 'Strategy leader not found' });
+      return true;
+    }
+    const allocatedAmount = Math.max(50, Number(body.allocatedAmount) || 250);
+    const lotMultiplier = Math.min(10, Math.max(0.1, Number(body.lotMultiplier) || 1.0));
+    const db = getDb();
+    const now = new Date().toISOString();
+    const existing = db
+      .prepare('SELECT * FROM copy_subscriptions WHERE user_id = ? AND leader_id = ?')
+      .get(user.id, leader.id);
+
+    if (existing) {
+      db.prepare(`
+        UPDATE copy_subscriptions
+        SET allocated_amount = ?, lot_multiplier = ?, status = 'ACTIVE', stopped_at = NULL
+        WHERE id = ?
+      `).run(allocatedAmount, lotMultiplier, existing.id);
+    } else {
+      db.prepare(`
+        INSERT INTO copy_subscriptions (
+          id, user_id, leader_id, leader_name, allocated_amount, lot_multiplier, status, pnl, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', 0, ?)
+      `).run(uid('cpy'), user.id, leader.id, leader.name, allocatedAmount, lotMultiplier, now);
+    }
+
+    createNotification(
+      user.id,
+      'Copy Trading Started',
+      `Now copying ${leader.name} (${leader.handle}) with $${allocatedAmount}.`,
+      'SOCIAL'
+    );
+    const row = db
+      .prepare('SELECT * FROM copy_subscriptions WHERE user_id = ? AND leader_id = ?')
+      .get(user.id, leader.id);
+    sendJson(res, 201, { subscription: row });
+    return true;
+  }
+
+  const unfollowMatch = pathname.match(/^\/api\/social\/follow\/([^/]+)$/);
+  if (method === 'DELETE' && unfollowMatch) {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const leaderId = unfollowMatch[1];
+    const db = getDb();
+    db.prepare(`
+      UPDATE copy_subscriptions SET status = 'STOPPED', stopped_at = ?
+      WHERE user_id = ? AND leader_id = ?
+    `).run(new Date().toISOString(), user.id, leaderId);
+    sendJson(res, 200, { ok: true, leaderId });
+    return true;
+  }
+
+  // --- Competitions Join ---
+  const compJoinMatch = pathname.match(/^\/api\/competitions\/([^/]+)\/join$/);
+  if (method === 'POST' && compJoinMatch) {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const compId = compJoinMatch[1];
+    const comp = COMPETITIONS_DATA.contests.find((c) => c.id === compId);
+    if (!comp) {
+      sendJson(res, 404, { error: 'Competition not found' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const nickname = String(body.nickname || user.fullName || 'Trader').trim().slice(0, 32);
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT OR IGNORE INTO competition_entries (id, user_id, competition_id, nickname, score, joined_at)
+      VALUES (?, ?, ?, ?, 0, ?)
+    `).run(uid('cmp'), user.id, compId, nickname, now);
+
+    createNotification(user.id, 'Competition Joined', `Registered for ${comp.title} as ${nickname}.`, 'COMPETITION');
+    const entry = db
+      .prepare('SELECT * FROM competition_entries WHERE user_id = ? AND competition_id = ?')
+      .get(user.id, compId);
+    sendJson(res, 201, { entry, competition: comp });
+    return true;
+  }
+
+  // --- Price Alerts ---
+  if (method === 'GET' && pathname === '/api/alerts') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const rows = getDb()
+      .prepare('SELECT * FROM price_alerts WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
+      .all(user.id);
+    sendJson(res, 200, { alerts: rows });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/alerts') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const symbol = String(body.symbol || '').toUpperCase();
+    const condition = String(body.condition || 'ABOVE').toUpperCase();
+    const targetPrice = Number(body.targetPrice);
+    if (!INSTRUMENTS[symbol] || !['ABOVE', 'BELOW'].includes(condition) || !Number.isFinite(targetPrice) || targetPrice <= 0) {
+      sendJson(res, 400, { error: 'Valid symbol, condition (ABOVE|BELOW), and targetPrice required' });
+      return true;
+    }
+    const id = uid('alr');
+    const now = new Date().toISOString();
+    getDb()
+      .prepare(`
+        INSERT INTO price_alerts (id, user_id, symbol, condition, target_price, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
+      `)
+      .run(id, user.id, symbol, condition, targetPrice, now);
+    const row = getDb().prepare('SELECT * FROM price_alerts WHERE id = ?').get(id);
+    sendJson(res, 201, { alert: row });
+    return true;
+  }
+
+  const delAlertMatch = pathname.match(/^\/api\/alerts\/([^/]+)$/);
+  if (method === 'DELETE' && delAlertMatch) {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    getDb().prepare('DELETE FROM price_alerts WHERE id = ? AND user_id = ?').run(delAlertMatch[1], user.id);
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // --- Notifications ---
+  if (method === 'GET' && pathname === '/api/notifications') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const db = getDb();
+    const rows = db
+      .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
+      .all(user.id);
+    const unreadCount = rows.filter((r) => !r.is_read).length;
+    sendJson(res, 200, { notifications: rows, unreadCount });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/notifications/read-all') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    getDb().prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(user.id);
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // --- Traders Club / XMP Loyalty ---
+  if (method === 'GET' && pathname === '/api/loyalty') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const loyalty = awardLoyaltyPoints(user.id, 0);
+    sendJson(res, 200, {
+      ...loyalty,
+      creditRateUsdPerXmp: 0.33,
+      redeemableUsd: roundPrice(loyalty.xmpPoints * 0.33, 2)
+    });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/loyalty/redeem') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const points = Number(body.points);
+    const loyalty = awardLoyaltyPoints(user.id, 0);
+    if (!Number.isFinite(points) || points < 30 || points > loyalty.xmpPoints) {
+      sendJson(res, 400, { error: `Redeemable XMP must be between 30 and ${loyalty.xmpPoints}` });
+      return true;
+    }
+    const bonusUsd = roundPrice(points * 0.33, 2);
+    const db = getDb();
+    const accountType = user.activeAccount === 'live' ? 'live' : 'demo';
+    const wallets = ensureUserWallets(user.id);
+    const targetWallet = accountType === 'live' ? wallets.live : wallets.demo;
+    const now = new Date().toISOString();
+
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE loyalty_accounts SET xmp_points = ?, updated_at = ? WHERE user_id = ?').run(
+        roundPrice(loyalty.xmpPoints - points, 2),
+        now,
+        user.id
+      );
+      db.prepare('UPDATE wallets SET balance = balance + ? WHERE id = ?').run(bonusUsd, targetWallet.id);
+      db.prepare(`
+        INSERT INTO transactions (id, user_id, wallet_id, account_type, type, method, amount, status, reference_id, created_at)
+        VALUES (?, ?, ?, ?, 'DEPOSIT', 'XMP Loyalty Redeem', ?, 'SUCCESS', ?, ?)
+      `).run(uid('txn'), user.id, targetWallet.id, accountType, bonusUsd, uid('XMP'), now);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    createNotification(user.id, 'XMP Points Redeemed', `Converted ${points} XMP into $${bonusUsd} trading credit.`, 'LOYALTY');
+    sendJson(res, 200, {
+      redeemedPoints: points,
+      creditedUsd: bonusUsd,
+      accountType,
+      remainingXmp: roundPrice(loyalty.xmpPoints - points, 2)
+    });
+    return true;
+  }
+
+  // --- Refer-a-Friend ---
+  if (method === 'GET' && pathname === '/api/referrals') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const code = `XM-${user.id.slice(-6).toUpperCase()}`;
+    sendJson(res, 200, {
+      referralCode: code,
+      referralLink: `https://xm360.app/invite/${code}`,
+      rewardPerFriendUsd: 35,
+      invitedCount: 0,
+      pendingCount: 0,
+      totalEarnedUsd: 0
+    });
+    return true;
+  }
+
+  // --- Support Tickets ---
+  if (method === 'GET' && pathname === '/api/support/tickets') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const rows = getDb()
+      .prepare('SELECT * FROM support_tickets WHERE user_id = ? ORDER BY created_at DESC')
+      .all(user.id);
+    sendJson(res, 200, { tickets: rows });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/support/tickets') {
+    const user = authenticateRequest(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const subject = String(body.subject || '').trim();
+    const message = String(body.message || '').trim();
+    const category = String(body.category || 'General').trim();
+    if (!subject || !message) {
+      sendJson(res, 400, { error: 'subject and message are required' });
+      return true;
+    }
+    const id = uid('tkt');
+    const now = new Date().toISOString();
+    getDb()
+      .prepare(`
+        INSERT INTO support_tickets (id, user_id, subject, category, message, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
+      `)
+      .run(id, user.id, subject, category, message, now);
+    createNotification(user.id, 'Support Ticket Created', `Ticket #${id}: ${subject}`, 'SUPPORT');
+    const row = getDb().prepare('SELECT * FROM support_tickets WHERE id = ?').get(id);
+    sendJson(res, 201, { ticket: row });
     return true;
   }
 

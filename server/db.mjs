@@ -26,6 +26,9 @@ export function mapUser(row) {
     id: row.id,
     email: row.email,
     fullName: row.full_name,
+    phone: row.phone || '',
+    country: row.country || 'IN',
+    language: row.language || 'en',
     passwordHash: row.password_hash,
     activeAccount: row.active_account,
     kycStatus: row.kyc_status,
@@ -216,11 +219,102 @@ function createSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_positions_user ON positions(user_id, account_type, status);
     CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_kyc_docs_user ON kyc_documents(user_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS trading_accounts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      account_number TEXT UNIQUE NOT NULL,
+      account_type TEXT NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'MT5',
+      tier TEXT NOT NULL DEFAULT 'Standard',
+      currency TEXT NOT NULL DEFAULT 'USD',
+      leverage INTEGER NOT NULL DEFAULT 500,
+      server_name TEXT NOT NULL DEFAULT 'XMGlobal-MT5 4',
+      is_active INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS copy_subscriptions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      leader_id TEXT NOT NULL,
+      leader_name TEXT NOT NULL,
+      allocated_amount REAL NOT NULL DEFAULT 100,
+      lot_multiplier REAL NOT NULL DEFAULT 1.0,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      pnl REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      stopped_at TEXT,
+      UNIQUE(user_id, leader_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS competition_entries (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      competition_id TEXT NOT NULL,
+      nickname TEXT NOT NULL,
+      score REAL NOT NULL DEFAULT 0,
+      joined_at TEXT NOT NULL,
+      UNIQUE(user_id, competition_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS price_alerts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      symbol TEXT NOT NULL,
+      condition TEXT NOT NULL,
+      target_price REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      triggered_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'SYSTEM',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS loyalty_accounts (
+      user_id TEXT PRIMARY KEY,
+      xmp_points REAL NOT NULL DEFAULT 120,
+      tier TEXT NOT NULL DEFAULT 'Executive',
+      lifetime_lots REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'General',
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_trading_accounts_user ON trading_accounts(user_id, account_type);
+    CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all();
-  if (!userCols.some((c) => c.name === 'kyc_status')) {
+  const hasCol = (name) => userCols.some((c) => c.name === name);
+  if (!hasCol('kyc_status')) {
     db.exec("ALTER TABLE users ADD COLUMN kyc_status TEXT DEFAULT 'VERIFIED'");
+  }
+  if (!hasCol('phone')) {
+    db.exec("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''");
+  }
+  if (!hasCol('country')) {
+    db.exec("ALTER TABLE users ADD COLUMN country TEXT DEFAULT 'IN'");
+  }
+  if (!hasCol('language')) {
+    db.exec("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'");
   }
 }
 
@@ -407,3 +501,59 @@ export function ensureUserWallets(userId) {
 
   return { demo: mapWallet(demoRow), live: mapWallet(liveRow) };
 }
+
+export function createNotification(userId, title, body, category = 'SYSTEM') {
+  const db = getDb();
+  const id = uid('ntf');
+  const createdAt = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO notifications (id, user_id, title, body, category, is_read, created_at)
+    VALUES (?, ?, ?, ?, ?, 0, ?)
+  `).run(id, userId, title, body, category, createdAt);
+  return { id, userId, title, body, category, isRead: false, createdAt };
+}
+
+export function awardLoyaltyPoints(userId, lots) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  let row = db.prepare('SELECT * FROM loyalty_accounts WHERE user_id = ?').get(userId);
+  if (!row) {
+    db.prepare(`
+      INSERT INTO loyalty_accounts (user_id, xmp_points, tier, lifetime_lots, updated_at)
+      VALUES (?, 120, 'Executive', 0, ?)
+    `).run(userId, now);
+    row = db.prepare('SELECT * FROM loyalty_accounts WHERE user_id = ?').get(userId);
+  }
+  const earned = Math.max(0, Number(lots) || 0) * 10;
+  const nextPoints = roundPrice(row.xmp_points + earned, 2);
+  const nextLots = roundPrice(row.lifetime_lots + (Number(lots) || 0), 2);
+  const tier =
+    nextLots >= 100 ? 'Elite' : nextLots >= 50 ? 'Diamond' : nextLots >= 15 ? 'Gold' : 'Executive';
+  db.prepare(`
+    UPDATE loyalty_accounts SET xmp_points = ?, tier = ?, lifetime_lots = ?, updated_at = ?
+    WHERE user_id = ?
+  `).run(nextPoints, tier, nextLots, now, userId);
+  return { userId, xmpPoints: nextPoints, tier, lifetimeLots: nextLots, updatedAt: now };
+}
+
+export function ensureUserTradingAccounts(userId) {
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
+    .all(userId);
+  if (existing.length > 0) return existing;
+
+  const now = new Date().toISOString();
+  const randNum = () => String(10000000 + Math.floor(Math.random() * 89999999));
+  const ins = db.prepare(`
+    INSERT INTO trading_accounts (
+      id, user_id, account_number, account_type, platform, tier, currency, leverage, server_name, is_active, created_at
+    ) VALUES (?, ?, ?, ?, 'MT5', ?, 'USD', ?, ?, ?, ?)
+  `);
+  ins.run(uid('acc'), userId, randNum(), 'demo', 'Standard', 500, 'XMGlobal-MT5 Demo', 1, now);
+  ins.run(uid('acc'), userId, randNum(), 'live', 'Ultra Low', 500, 'XMGlobal-MT5 4', 0, now);
+  return db
+    .prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC')
+    .all(userId);
+}
+

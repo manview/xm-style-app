@@ -4,7 +4,9 @@ import {
   roundPrice,
   ensureUserWallets,
   mapOrder,
-  mapPosition
+  mapPosition,
+  createNotification,
+  awardLoyaltyPoints
 } from '../db.mjs';
 import { INSTRUMENTS, marketState } from '../markets.mjs';
 
@@ -100,6 +102,17 @@ function closePositionInternal(pos, closePrice, reason = 'MANUAL') {
   }
 
   syncWalletLockedMargin(pos.userId, pos.accountType);
+  awardLoyaltyPoints(pos.userId, pos.lots);
+
+  if (reason !== 'MANUAL') {
+    const sign = realizedPnl >= 0 ? '+' : '';
+    createNotification(
+      pos.userId,
+      `${pos.symbol} Closed (${reason})`,
+      `${pos.side} ${pos.lots} lots closed at ${closePrice} (${sign}$${realizedPnl.toFixed(2)}).`,
+      'TRADE'
+    );
+  }
 
   return {
     ...pos,
@@ -122,11 +135,16 @@ export function evaluatePositionTriggers(symbol) {
   const pendingRows = db
     .prepare("SELECT * FROM orders WHERE symbol = ? AND status = 'PENDING' AND order_type = 'LIMIT'")
     .all(symbol);
+  const alertRows = db
+    .prepare("SELECT * FROM price_alerts WHERE symbol = ? AND status = 'ACTIVE'")
+    .all(symbol);
 
-  if (openRows.length === 0 && pendingRows.length === 0) return;
+  if (openRows.length === 0 && pendingRows.length === 0 && alertRows.length === 0) return;
 
   db.exec('BEGIN');
   try {
+    const affectedAccounts = new Set();
+
     // 1. Check SL / TP on open positions
     for (const row of openRows) {
       const pos = mapPosition(row);
@@ -142,6 +160,8 @@ export function evaluatePositionTriggers(symbol) {
 
       if (hitSl || hitTp) {
         closePositionInternal(pos, closePrice, hitTp ? 'TP' : 'SL');
+      } else {
+        affectedAccounts.add(`${pos.userId}::${pos.accountType}`);
       }
     }
 
@@ -192,6 +212,53 @@ export function evaluatePositionTriggers(symbol) {
       );
 
       syncWalletLockedMargin(ord.userId, ord.accountType);
+      createNotification(
+        ord.userId,
+        `Limit Order Filled: ${ord.symbol}`,
+        `${ord.side} ${ord.lots} lots filled at ${fillPrice}.`,
+        'TRADE'
+      );
+    }
+
+    // 3. Check 20% Margin Stop-Out on accounts with open positions
+    for (const key of affectedAccounts) {
+      const [userId, accountType] = key.split('::');
+      const summary = getWalletSummary(userId, accountType);
+      if (summary.lockedMargin > 0 && summary.marginLevel < 20) {
+        const acctOpen = db
+          .prepare("SELECT * FROM positions WHERE user_id = ? AND account_type = ? AND status = 'OPEN'")
+          .all(userId, accountType)
+          .map(mapPosition);
+        if (acctOpen.length > 0) {
+          acctOpen.sort((a, b) => calculatePositionPnl(a) - calculatePositionPnl(b));
+          const worst = acctOpen[0];
+          const worstSt = marketState[worst.symbol];
+          if (worstSt) {
+            const closePrice = worst.side === 'BUY' ? worstSt.bid : worstSt.ask;
+            closePositionInternal(worst, closePrice, 'STOP_OUT');
+          }
+        }
+      }
+    }
+
+    // 4. Check Price Alerts
+    for (const alert of alertRows) {
+      const hit =
+        (alert.condition === 'ABOVE' && st.bid >= alert.target_price) ||
+        (alert.condition === 'BELOW' && st.bid <= alert.target_price);
+      if (hit) {
+        const nowIso = new Date().toISOString();
+        db.prepare("UPDATE price_alerts SET status = 'TRIGGERED', triggered_at = ? WHERE id = ?").run(
+          nowIso,
+          alert.id
+        );
+        createNotification(
+          alert.user_id,
+          `Price Alert: ${alert.symbol}`,
+          `${alert.symbol} reached ${st.bid} (${alert.condition} ${alert.target_price}).`,
+          'ALERT'
+        );
+      }
     }
 
     db.exec('COMMIT');

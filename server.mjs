@@ -2,12 +2,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initDb } from './server/db.mjs';
+import { initDb, getDb } from './server/db.mjs';
 import { authenticateRequest, handleAuthRoutes } from './server/auth.mjs';
 import { setupWebSocket, handleMarketRoutes } from './server/markets.mjs';
 import { evaluatePositionTriggers, handleTradingRoutes } from './server/routes/trading.mjs';
 import { handleFundsRoutes } from './server/routes/funds.mjs';
 import { handleModuleRoutes } from './server/routes/modules.mjs';
+import { handleAccountRoutes } from './server/routes/accounts.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,7 +57,11 @@ function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'X-Content-Type-Options': 'nosniff'
   });
   res.end(body);
 }
@@ -104,6 +109,7 @@ function serveStaticFile(res, baseDir, relPath) {
 
 const routeHandlers = [
   handleAuthRoutes,
+  handleAccountRoutes,
   handleMarketRoutes,
   handleTradingRoutes,
   handleFundsRoutes,
@@ -115,7 +121,29 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(urlObj.pathname);
   const method = req.method || 'GET';
 
+  if (method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    });
+    res.end();
+    return;
+  }
+
   try {
+    if (method === 'GET' && pathname === '/api/health') {
+      const dbOk = Boolean(getDb().prepare('SELECT 1 AS ok').get()?.ok);
+      sendJson(res, 200, {
+        status: 'ok',
+        service: 'xm360-backend',
+        db: dbOk ? 'connected' : 'error',
+        uptimeSec: Math.round(process.uptime()),
+        timestamp: new Date().toISOString()
+      });
+      return;
+    }
+
     if (method === 'GET' && !pathname.startsWith('/api/') && !pathname.startsWith('/pubapi/')) {
       if (pathname.startsWith('/node_modules/lightweight-charts/dist/')) {
         const sub = pathname.slice('/node_modules/lightweight-charts/dist/'.length);
