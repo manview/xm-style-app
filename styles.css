@@ -805,12 +805,15 @@ html, body {
 .chart-workspace {
   position: relative;
   display: flex;
-  height: clamp(410px, calc(100dvh - 300px), 680px);
+  height: clamp(430px, calc(100dvh - 268px), 700px);
   background: var(--bg-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+  margin: 0 -14px 8px;
   overflow: hidden;
-  margin-bottom: 8px;
 }
 .chart-workspace.fullscreen {
   position: fixed;
