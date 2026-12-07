@@ -121,7 +121,7 @@ function getResearchNews() {
         category: 'Metals',
         symbol: 'XAUUSD',
         impact: 'HIGH',
-        source: 'XM Research Desk',
+        source: 'Aurelia Research Desk',
         publishedAt: new Date(now - 25 * 60000).toISOString()
       },
       {
@@ -684,7 +684,7 @@ export async function handleModuleRoutes(
       sendJson(res, 401, { error: 'Unauthorized' });
       return true;
     }
-    const code = `XM-${user.id.slice(-6).toUpperCase()}`;
+    const code = `AFX-${user.id.slice(-6).toUpperCase()}`;
     sendJson(res, 200, {
       referralCode: code,
       referralLink: `https://xm360.app/invite/${code}`,
