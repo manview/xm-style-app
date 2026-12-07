@@ -613,7 +613,7 @@ export async function handleModuleRoutes(
     return true;
   }
 
-  // --- Traders Club / XMP Loyalty ---
+  // --- Traders Club / AFx Loyalty ---
   if (method === 'GET' && pathname === '/api/loyalty') {
     const user = authenticateRequest(req);
     if (!user) {
@@ -639,7 +639,7 @@ export async function handleModuleRoutes(
     const points = Number(body.points);
     const loyalty = awardLoyaltyPoints(user.id, 0);
     if (!Number.isFinite(points) || points < 30 || points > loyalty.xmpPoints) {
-      sendJson(res, 400, { error: `Redeemable XMP must be between 30 and ${loyalty.xmpPoints}` });
+      sendJson(res, 400, { error: `Redeemable AFx must be between 30 and ${loyalty.xmpPoints}` });
       return true;
     }
     const bonusUsd = roundPrice(points * 0.33, 2);
@@ -659,15 +659,15 @@ export async function handleModuleRoutes(
       db.prepare('UPDATE wallets SET balance = balance + ? WHERE id = ?').run(bonusUsd, targetWallet.id);
       db.prepare(`
         INSERT INTO transactions (id, user_id, wallet_id, account_type, type, method, amount, status, reference_id, created_at)
-        VALUES (?, ?, ?, ?, 'DEPOSIT', 'XMP Loyalty Redeem', ?, 'SUCCESS', ?, ?)
-      `).run(uid('txn'), user.id, targetWallet.id, accountType, bonusUsd, uid('XMP'), now);
+        VALUES (?, ?, ?, ?, 'DEPOSIT', 'AFx Loyalty Redeem', ?, 'SUCCESS', ?, ?)
+      `).run(uid('txn'), user.id, targetWallet.id, accountType, bonusUsd, uid('AFx'), now);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
     }
 
-    createNotification(user.id, 'XMP Points Redeemed', `Converted ${points} XMP into $${bonusUsd} trading credit.`, 'LOYALTY');
+    createNotification(user.id, 'AFx Points Redeemed', `Converted ${points} AFx into $${bonusUsd} trading credit.`, 'LOYALTY');
     sendJson(res, 200, {
       redeemedPoints: points,
       creditedUsd: bonusUsd,
