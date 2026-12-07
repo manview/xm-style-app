@@ -18,7 +18,7 @@ const MORE_CATALOG = {
   ],
   rewards: [
     { key: 'bonuses', title: 'Bonuses', sub: '50% deposit bonus', tone: 'amber', icon: 'gift.svg' },
-    { key: 'club', title: 'XM Traders Club', sub: 'Loyalty points & perks', tone: 'purple', icon: 'diamond.svg' },
+    { key: 'club', title: 'Aurelia Traders Club', sub: 'Loyalty points & perks', tone: 'purple', icon: 'diamond.svg' },
   ],
   tools: [
     { key: 'news', title: 'News', sub: 'Live market headlines', tone: 'blue', icon: 'news.svg' },
@@ -100,7 +100,7 @@ const state = {
   depositDetailsMethod: null,
   depositDetailsReqId: 0,
   accountMeta: {
-    demo: { name: 'XM-DEMO', id: '168517034', leverage: '500:1', credit: 0 },
+    demo: { name: 'AFX-DEMO', id: '168517034', leverage: '500:1', credit: 0 },
     live: { name: 'Bonus', id: '382211100', leverage: '1000:1', credit: 0 },
   },
   moreCat: 'popular',
@@ -125,7 +125,7 @@ const state = {
   chartEngine: null,
   editingTarget: null,
   aiMessages: [
-    { role: 'bot', text: 'Hi! I am XM 360 AI Assistant. Ask me to analyze XAUUSD, BTCUSDT, or check portfolio risk.' },
+    { role: 'bot', text: 'Hi! I am Aurelia Fx AI Assistant. Ask me to analyze XAUUSD, BTCUSDT, or check portfolio risk.' },
   ],
   copiedTraders: new Set(),
   joinedContests: new Set(),
@@ -381,7 +381,7 @@ async function submitAuthForm(e) {
   try {
     const res = await api(endpoint, { method: 'POST', body: JSON.stringify(payload) });
     await handleAuthSuccess(res);
-    showToast('Welcome to XM 360', 'success');
+    showToast('Welcome to Aurelia Fx', 'success');
   } catch (err) {
     errEl.textContent = err.message;
     errEl.classList.remove('hidden');
@@ -593,7 +593,7 @@ function renderAccountSheet() {
     },
     {
       mode: 'demo',
-      name: state.accountMeta.demo?.name || 'XM-DEMO',
+      name: state.accountMeta.demo?.name || 'AFX-DEMO',
       id: state.accountMeta.demo?.id || '168517034',
       badge: 'Demo',
       pillClass: 'demo',
@@ -2296,7 +2296,7 @@ function renderManageModal() {
   const isLive = state.accountMode === 'live';
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
 
-  $('manage-switcher-label').textContent = isLive ? `🇺🇸 Bonus #${meta.id}` : `🇺🇸 XM-DEMO #${meta.id}`;
+  $('manage-switcher-label').textContent = isLive ? `🇺🇸 Bonus #${meta.id}` : `🇺🇸 AFX-DEMO #${meta.id}`;
 
   const modeBadge = $('manage-mode-badge');
   modeBadge.textContent = isLive ? 'Real' : 'Demo';
@@ -2375,7 +2375,7 @@ function handleManageSetting(settingKey) {
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
   switch (settingKey) {
     case 'login-details':
-      showToast(`MT5 Server: XMGlobal-MT5 3 • Login: #${meta.id}`, 'info');
+      showToast(`MT5 Server: AureliaFx-MT5 3 • Login: #${meta.id}`, 'info');
       break;
     case 'change-password':
       showToast('MetaTrader password update link sent to email', 'success');
@@ -2399,7 +2399,7 @@ function handleManageSetting(settingKey) {
       break;
     }
     case 'change-name': {
-      const defaults = state.accountMode === 'live' ? ['Bonus', 'XM Ultra Low', 'Standard'] : ['XM-DEMO', 'Scalp-Demo', 'Swing-Demo'];
+      const defaults = state.accountMode === 'live' ? ['Bonus', 'Aurelia Ultra Low', 'Standard'] : ['AFX-DEMO', 'Scalp-Demo', 'Swing-Demo'];
       const idx = defaults.indexOf(meta.name);
       meta.name = defaults[(idx + 1) % defaults.length];
       renderManageModal();
@@ -2533,7 +2533,7 @@ async function renderMoreContent() {
     }
     const list = state.competitionsCache.length
       ? state.competitionsCache
-      : [{ id: 'cmp_gold_rush', title: 'XM360 Gold Rush Weekly', prizePool: '$25,000', participants: 1842, endsIn: '4d' }];
+      : [{ id: 'cmp_gold_rush', title: 'Aurelia Fx Gold Rush Weekly', prizePool: '$25,000', participants: 1842, endsIn: '4d' }];
     host.innerHTML = `<div class="card-list">${list
       .map((c) => {
         const id = c.id || c.title;
@@ -2675,11 +2675,11 @@ async function renderMoreContent() {
   } else if (key === 'club') {
     host.innerHTML = `
       <div class="surface-card">
-        <h3 style="margin:0 0 6px;font-size:15px;">XM Traders Club</h3>
+        <h3 style="margin:0 0 6px;font-size:15px;">Aurelia Traders Club</h3>
         <p class="muted" style="font-size:12.5px;margin:0 0 12px;">
           Earn XM Coins (XMC) on every trade and redeem them for trading bonuses or cash rewards.
         </p>
-        <button class="btn-primary-full js-open-club-inline" type="button">Open XM Traders Club</button>
+        <button class="btn-primary-full js-open-club-inline" type="button">Open Aurelia Traders Club</button>
       </div>
     `;
     host.querySelector('.js-open-club-inline').addEventListener('click', () => openTradersClubModal('home'));
@@ -2749,11 +2749,11 @@ const CLUB_TIERS = [
 ];
 
 const CLUB_FAQS = [
-  { q: 'How do I join the XM Traders Club?', a: 'Every verified XM client is automatically enrolled in the XM Traders Club at Bronze status upon opening a real trading account.' },
+  { q: 'How do I join the Aurelia Traders Club?', a: 'Every verified Aurelia Fx client is automatically enrolled in the Aurelia Traders Club at Bronze status upon opening a real trading account.' },
   { q: 'How do I upgrade?', a: 'Your status upgrades automatically as soon as your cumulative closed trading volume reaches the next tier milestone ($1M Silver, $10M Gold, $50M Platinum, $200M Elite).' },
   { q: 'What is XMC worth?', a: 'XM Coins (XMC) can be redeemed anytime for Trading Bonus ($10 per XMC) or withdrawable Cash ($3 per XMC) directly in the Redeem Now tab.' },
   { q: 'When do my XMC expire?', a: 'XMC remain active as long as you place at least one trade every 90 days. Extended account inactivity may cause unused XMC to expire.' },
-  { q: 'How do I redeem my XMC?', a: 'Open the Redeem Now tab in XM Traders Club, choose Trading Bonus or Cash, enter the XMC amount, and tap Redeem Now for instant credit.' },
+  { q: 'How do I redeem my XMC?', a: 'Open the Redeem Now tab in Aurelia Traders Club, choose Trading Bonus or Cash, enter the XMC amount, and tap Redeem Now for instant credit.' },
 ];
 
 function getInitials(name) {
@@ -2863,7 +2863,7 @@ function renderClubHomeTab(host) {
       </div>
     </div>
 
-    <h4 class="club-section-title">Your XM Traders Club Journey</h4>
+    <h4 class="club-section-title">Your Aurelia Traders Club Journey</h4>
     <div class="club-journey-row">
       ${CLUB_TIERS.map((t) => `
         <div class="club-journey-card ${t.name === club.status ? 'current' : ''}">
@@ -2874,7 +2874,7 @@ function renderClubHomeTab(host) {
       `).join('')}
     </div>
 
-    <h4 class="club-section-title">XM Traders Club Statuses</h4>
+    <h4 class="club-section-title">Aurelia Traders Club Statuses</h4>
     <div class="club-status-pills">
       ${CLUB_TIERS.map((t) => `
         <button class="pill-white ${t.name === club.statusPill ? 'active' : ''}" data-club-tier-pill="${t.name}" type="button">${t.name}</button>
@@ -3527,7 +3527,7 @@ function renderSettingsScreen(screen = 'main') {
         ${renderSettingsToggleRow({
           id: 'notif-offers',
           title: 'Offers & Announcements',
-          subtitle: 'Bonuses, competitions, and XM Traders Club promos',
+          subtitle: 'Bonuses, competitions, and Aurelia Traders Club promos',
           checked: settingsState.notifications.offers,
           inCard: true,
           disabled: !pushOn,
@@ -3812,7 +3812,7 @@ function bindEvents() {
     });
   });
 
-  // XM Traders Club modal navigation & tabs
+  // Aurelia Traders Club modal navigation & tabs
   $('traders-club-back')?.addEventListener('click', () => $('traders-club-modal')?.classList.add('hidden'));
   document.querySelectorAll('#traders-club-tabs .club-tab').forEach((btn) => {
     btn.addEventListener('click', () => openTradersClubModal(btn.dataset.clubTab));
@@ -3834,7 +3834,7 @@ function bindEvents() {
         $('profile-modal')?.classList.add('hidden');
         openSettingsModal('main');
       } else if (action === 'legal') {
-        showToast('XM Global Terms, Privacy Policy & Risk Disclosure', 'info');
+        showToast('Aurelia Fx Terms, Privacy Policy & Risk Disclosure', 'info');
       } else if (action === 'support') {
         $('profile-modal')?.classList.add('hidden');
         jumpToMore('education', 'ai');
