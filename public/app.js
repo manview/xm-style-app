@@ -1429,7 +1429,7 @@ function openOrderTicketModal(side = 'BUY') {
             side,
             orderType,
             lots,
-            ...(pendingEnabled ? { triggerPrice: entryPx } : {}),
+            ...(pendingEnabled ? { limitPrice: entryPx } : {}),
             sl,
             tp,
           }),
@@ -4950,9 +4950,7 @@ function openCreateAccountWizard(defaultType = 'live') {
 
   // Trade controls
   $('btn-open-symbol-picker').addEventListener('click', openSymbolPicker);
-  $('btn-toggle-draw-rail').addEventListener('click', () => {
-    $('draw-rail').classList.toggle('collapsed');
-  });
+  $('btn-toggle-draw-rail')?.addEventListener('click', openSymbolPicker);
   $('btn-fullscreen-chart').addEventListener('click', () => toggleFullscreenChart());
   $('btn-exit-fullscreen-chart')?.addEventListener('click', () => toggleFullscreenChart(false));
   $('fs-btn-sell')?.addEventListener('click', () => placeMarketOrder('SELL'));
@@ -4987,23 +4985,6 @@ function openCreateAccountWizard(defaultType = 'live') {
       document.querySelectorAll('#tf-pills .pill-white').forEach((p) => p.classList.toggle('active', p === btn));
       updateTradeHeader();
       loadCandles(state.activeSymbol, state.activeTf);
-    });
-  });
-
-  document.querySelectorAll('#draw-rail .rail-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tool = btn.dataset.tool;
-      if (tool === 'clear') {
-        if (state.chartEngine) state.chartEngine.clearDrawings();
-        showToast('Drawings cleared', 'info');
-        return;
-      }
-      state.activeTool = tool;
-      document.querySelectorAll('#draw-rail .rail-btn').forEach((b) => {
-        if (b.dataset.tool !== 'clear') b.classList.toggle('active', b === btn);
-      });
-      $('draw-layer').classList.toggle('drawing-active', tool !== 'cursor');
-      if (state.chartEngine) state.chartEngine.setTool(tool);
     });
   });
 
