@@ -414,6 +414,11 @@ export async function handleFundsRoutes(
 
     const txId = decodeURIComponent(txActionMatch[1]);
     const action = txActionMatch[2];
+    if (action === 'approve' && (user.role || '').toUpperCase() !== 'ADMIN') {
+      sendJson(res, 403, { error: 'Only Admin can approve deposit/withdrawal requests' });
+      return true;
+    }
+
     const txRow = db
       .prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ?')
       .get(txId, user.id);
@@ -427,7 +432,7 @@ export async function handleFundsRoutes(
       return true;
     }
 
-    const nextStatus = action === 'approve' ? 'SUCCESS' : 'FAILED';
+    const nextStatus = action === 'approve' ? 'SUCCESS' : 'CANCELLED';
     const shouldCreditDeposit = action === 'approve' && txRow.type === 'DEPOSIT';
     const shouldRefundWithdrawal = action === 'cancel' && txRow.type === 'WITHDRAWAL';
 

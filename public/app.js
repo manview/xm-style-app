@@ -1785,8 +1785,7 @@ function renderWalletView() {
                 <span class="status-pill ${status.includes('fail') || status.includes('reject') || status.includes('cancel') ? 'fail' : status.includes('pend') ? 'pending' : 'success'}">${tx.status || 'Success'}</span>
                 ${
                   isPending
-                    ? `<button class="status-pill success tx-action-btn" data-tx-action="approve" data-tx-id="${tx.id}" type="button" style="border:none;cursor:pointer;">Approve</button>
-                       <button class="status-pill fail tx-action-btn" data-tx-action="cancel" data-tx-id="${tx.id}" type="button" style="border:none;cursor:pointer;">Cancel</button>`
+                    ? `<button class="status-pill fail tx-action-btn" data-tx-action="cancel" data-tx-id="${tx.id}" type="button" style="border:none;cursor:pointer;">Cancel</button>`
                     : ''
                 }
               </div>
