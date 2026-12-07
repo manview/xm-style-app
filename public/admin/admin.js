@@ -269,9 +269,13 @@ async function renderUsers(container, query = '') {
         return openUserDetail(container, id);
       }
       if (act === 'toggle-freeze') {
-        const next = btn.dataset.status === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
-        await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
-        showToast(`User ${next}`);
+        try {
+          const next = btn.dataset.status === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
+          await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+          showToast(`User ${next}`);
+        } catch (err) {
+          showToast(err.message);
+        }
       }
       renderUsers(container, $('user-search').value.trim());
     };

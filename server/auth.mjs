@@ -88,7 +88,9 @@ export function authenticateRequest(req) {
   const payload = verifyToken(token);
   if (!payload?.sub) return null;
   const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
-  return mapUser(row);
+  const user = mapUser(row);
+  if (!user || user.status === 'FROZEN') return null;
+  return user;
 }
 
 export async function handleAuthRoutes(req, res, { pathname, method, sendJson, readJsonBody }) {
@@ -166,6 +168,10 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       ensureUserWallets(id);
       user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
     } else {
+      if (user.status === 'FROZEN') {
+        sendJson(res, 403, { error: 'Account is frozen. Contact Aurelia Fx support.' });
+        return true;
+      }
       ensureUserWallets(user.id);
     }
     const token = signToken({ sub: user.id, email: user.email });

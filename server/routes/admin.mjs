@@ -231,6 +231,10 @@ export async function handleAdminRoutes(
     }
     const body = await readJsonBody(req);
     const nextStatus = ['ACTIVE', 'FROZEN'].includes(body.status) ? body.status : row.status || 'ACTIVE';
+    if (targetId === admin.id && nextStatus === 'FROZEN') {
+      sendJson(res, 400, { error: 'Cannot freeze your own admin account' });
+      return true;
+    }
     const nextKyc = ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED'].includes(body.kycStatus)
       ? body.kycStatus
       : row.kyc_status;
