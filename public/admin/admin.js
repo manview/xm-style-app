@@ -12,10 +12,25 @@ function showToast(msg) {
   showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
 }
 
+function getApiBase() {
+  try {
+    const qApi = new URLSearchParams(window.location.search).get('api');
+    if (qApi) {
+      const clean = qApi.replace(/\/+$/, '');
+      localStorage.setItem('xm360_api_base', clean);
+      return clean;
+    }
+    return (window.XM_API_BASE || localStorage.getItem('xm360_api_base') || '').replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 async function api(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
-  const res = await fetch(path, { ...opts, headers });
+  const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
+  const res = await fetch(url, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {

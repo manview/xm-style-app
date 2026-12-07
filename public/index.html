@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <title>XM 360 — Mobile Trading Terminal</title>
-  <link rel="icon" type="image/webp" href="/assets/logo/apple-touch.webp" />
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/webp" href="./assets/logo/apple-touch.webp" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
-  <script src="/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="./vendor/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
   <!-- ==================== AUTH SCREEN ==================== -->
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
       <div class="auth-brand">
-        <img src="/assets/logo/logo-white.svg" alt="XM" class="xm-logo-auth" />
+        <img src="./assets/logo/logo-white.svg" alt="XM" class="xm-logo-auth" />
         <p class="auth-subtitle">XM 360 Multi-Asset Mobile Terminal</p>
       </div>
 
@@ -106,7 +106,7 @@
           <div id="hero-live-content">
             <div class="hero-top-row">
               <button id="hero-account-switch" class="hero-acct-pill" type="button">
-                <img src="/assets/flags/US.svg" alt="US" class="hero-flag-img" />
+                <img src="./assets/flags/US.svg" alt="US" class="hero-flag-img" />
                 <span id="hero-acct-label">Bonus #382211100</span>
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4">
                   <polyline points="6 9 12 15 18 9" />
@@ -161,25 +161,25 @@
         <div class="quick-actions-grid">
           <button class="quick-action-item" data-more-jump="rewards:bonuses" type="button">
             <span class="quick-circle">
-              <img src="/assets/nav-tile-icons/gift.svg" alt="" class="quick-icon-img" />
+              <img src="./assets/nav-tile-icons/gift.svg" alt="" class="quick-icon-img" />
             </span>
             <span class="quick-label">Bonuses</span>
           </button>
           <button class="quick-action-item" data-more-jump="popular:social" type="button">
             <span class="quick-circle">
-              <img src="/assets/nav-tile-icons/copy-trading.svg" alt="" class="quick-icon-img" />
+              <img src="./assets/nav-tile-icons/copy-trading.svg" alt="" class="quick-icon-img" />
             </span>
             <span class="quick-label">Copy Trading</span>
           </button>
           <button class="quick-action-item" data-more-jump="popular:competitions" type="button">
             <span class="quick-circle">
-              <img src="/assets/nav-tile-icons/competitions.svg" alt="" class="quick-icon-img" />
+              <img src="./assets/nav-tile-icons/competitions.svg" alt="" class="quick-icon-img" />
             </span>
             <span class="quick-label">Competitions</span>
           </button>
           <button class="quick-action-item" data-more-jump="rewards:club" type="button">
             <span class="quick-circle">
-              <img src="/assets/nav-tile-icons/diamond.svg" alt="" class="quick-icon-img" />
+              <img src="./assets/nav-tile-icons/diamond.svg" alt="" class="quick-icon-img" />
             </span>
             <span class="quick-label">XM Traders</span>
           </button>
@@ -222,7 +222,7 @@
         <div class="traders-club-card" data-more-jump="rewards:club">
           <div class="club-balance-row">
             <div class="club-coin-badge">
-              <img src="/assets/loyalty-program/icons/xmc-coin.webp" alt="XMC" class="club-coin-img" />
+              <img src="./assets/loyalty-program/icons/xmc-coin.webp" alt="XMC" class="club-coin-img" />
             </div>
             <div class="club-balance-meta">
               <span class="club-muted-label">Balance</span>
@@ -235,12 +235,12 @@
               <span class="club-muted-label">Your Status in XM Traders Club</span>
               <strong class="club-tier-name">Bronze</strong>
             </div>
-            <img src="/assets/loyalty-program/icons/bronze-status.webp" alt="Bronze Status" class="club-status-badge-img" />
+            <img src="./assets/loyalty-program/icons/bronze-status.webp" alt="Bronze Status" class="club-status-badge-img" />
           </div>
 
           <div class="club-progress-block">
             <div class="club-progress-track-row">
-              <img src="/assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="club-tier-icon" />
+              <img src="./assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="club-tier-icon" />
               <div class="club-progress-bar">
                 <div class="club-progress-fill" style="width: 4%;"></div>
               </div>
@@ -1134,11 +1134,11 @@
             <span class="profile-volume-label">Trading Volume: <strong id="profile-club-volume" class="num">$0 / $1,000,000</strong></span>
           </div>
           <div class="profile-level-progress-row">
-            <img id="profile-tier-from-icon" src="/assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="profile-tier-icon" />
+            <img id="profile-tier-from-icon" src="./assets/loyalty-program/icons/bronze.webp" alt="Bronze" class="profile-tier-icon" />
             <div class="profile-progress-track">
               <div id="profile-progress-fill" class="profile-progress-fill" style="width: 4%;"></div>
             </div>
-            <img id="profile-tier-to-icon" src="/assets/loyalty-program/icons/silver.webp" alt="Silver" class="profile-tier-icon" />
+            <img id="profile-tier-to-icon" src="./assets/loyalty-program/icons/silver.webp" alt="Silver" class="profile-tier-icon" />
           </div>
         </div>
 
