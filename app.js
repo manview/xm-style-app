@@ -406,6 +406,77 @@ function setHomeLoading(isLoading) {
   }
 }
 
+async function loadUserExtras() {
+  try {
+    const [followingRes, loyaltyRes, accountsRes, notifsRes] = await Promise.allSettled([
+      api('/api/social/following'),
+      api('/api/loyalty'),
+      api('/api/accounts'),
+      api('/api/notifications'),
+    ]);
+    if (followingRes.status === 'fulfilled') {
+      state.copiedTraders = new Set((followingRes.value.subscriptions || []).map((s) => s.leader_id));
+    }
+    if (loyaltyRes.status === 'fulfilled' && loyaltyRes.value) {
+      state.tradersClub.xmcAvailable = Number(loyaltyRes.value.xmpPoints ?? state.tradersClub.xmcAvailable);
+      if (loyaltyRes.value.tier) state.tradersClub.status = loyaltyRes.value.tier;
+      syncClubBalanceEverywhere();
+    }
+    if (accountsRes.status === 'fulfilled') {
+      state.accountsList = accountsRes.value.accounts || [];
+      for (const acc of state.accountsList) {
+        const mode = acc.accountType === 'live' ? 'live' : 'demo';
+        if (state.accountMeta[mode] && acc.isActive) {
+          state.accountMeta[mode].accountId = acc.id;
+          state.accountMeta[mode].id = acc.accountNumber;
+          state.accountMeta[mode].leverage = `${acc.leverage}:1`;
+          state.accountMeta[mode].name = acc.tier;
+        }
+      }
+    }
+    if (notifsRes.status === 'fulfilled') {
+      const unread = notifsRes.value.unreadCount || 0;
+      document.querySelectorAll('.notif-dot').forEach((d) => d.classList.toggle('hidden', unread === 0));
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
+async function openNotificationsModal() {
+  const modal = $('notifs-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const body = modal.querySelector('.modal-body');
+  if (!body) return;
+  body.innerHTML = '<div class="surface-card muted">Loading notifications...</div>';
+  try {
+    const res = await api('/api/notifications');
+    const items = res.notifications || [];
+    body.innerHTML = items.length
+      ? items
+          .map(
+            (n) => `
+          <div class="surface-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong style="font-size:13px;">${n.title}</strong>
+              <span class="muted" style="font-size:10.5px;">${n.category || 'SYSTEM'}</span>
+            </div>
+            <p class="muted" style="font-size:12px;margin:4px 0 0;">${n.body}</p>
+          </div>
+        `
+          )
+          .join('')
+      : '<div class="surface-card muted" style="text-align:center">No notifications yet</div>';
+    if ((res.unreadCount || 0) > 0) {
+      await api('/api/notifications/read-all', { method: 'POST', body: '{}' });
+      document.querySelectorAll('.notif-dot').forEach((d) => d.classList.add('hidden'));
+    }
+  } catch (err) {
+    body.innerHTML = `<div class="surface-card muted">Could not load notifications: ${err.message}</div>`;
+  }
+}
+
 async function bootstrapData() {
   setHomeLoading(true);
   await Promise.all([
@@ -414,6 +485,7 @@ async function bootstrapData() {
       loadWallet(),
       loadPositions(),
       loadTransactions(),
+      loadUserExtras(),
     ]),
     new Promise((resolve) => setTimeout(resolve, 450)),
   ]);
@@ -2287,10 +2359,20 @@ function handleManageSetting(settingKey) {
       showToast('MetaTrader password update link sent to email', 'success');
       break;
     case 'change-leverage': {
-      const levels = ['100:1', '500:1', '1000:1'];
-      const idx = levels.indexOf(meta.leverage);
-      meta.leverage = levels[(idx + 1) % levels.length];
+      const levels = [100, 500, 1000];
+      const curNum = parseInt(String(meta.leverage || '500:1'), 10) || 500;
+      const idx = levels.indexOf(curNum);
+      const nextNum = levels[(idx + 1) % levels.length];
+      meta.leverage = `${nextNum}:1`;
       renderManageModal();
+      const targetAcc = (state.accountsList || []).find((a) => a.accountType === state.accountMode) || null;
+      const accId = meta.accountId || targetAcc?.id;
+      if (accId) {
+        api(`/api/accounts/${encodeURIComponent(accId)}/leverage`, {
+          method: 'PATCH',
+          body: JSON.stringify({ leverage: nextNum }),
+        }).catch(() => {});
+      }
       showToast(`Leverage updated to ${meta.leverage}`, 'success');
       break;
     }
@@ -2420,6 +2502,9 @@ async function renderMoreContent() {
       try {
         const res = await api('/api/competitions');
         state.competitionsCache = Array.isArray(res) ? res : res.contests || res.competitions || res.active || [];
+        if (Array.isArray(res.joinedIds)) {
+          res.joinedIds.forEach((cid) => state.joinedContests.add(cid));
+        }
       } catch {
         state.competitionsCache = [];
       }
@@ -3743,9 +3828,7 @@ function bindEvents() {
     updateProfileUi();
     $('profile-modal').classList.remove('hidden');
   }));
-  document.querySelectorAll('.js-open-notifs').forEach((btn) => btn.addEventListener('click', () => {
-    $('notifs-modal').classList.remove('hidden');
-  }));
+  document.querySelectorAll('.js-open-notifs').forEach((btn) => btn.addEventListener('click', openNotificationsModal));
 
   // Bottom Nav
   document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
@@ -3949,8 +4032,19 @@ function bindEvents() {
   document.querySelectorAll('.manage-setting-row').forEach((row) => {
     row.addEventListener('click', () => handleManageSetting(row.dataset.manageSetting));
   });
-  $('manage-fab-add')?.addEventListener('click', () => {
-    showToast('New MT5 account creation coming soon', 'info');
+  $('manage-fab-add')?.addEventListener('click', async () => {
+    try {
+      const res = await api('/api/accounts', {
+        method: 'POST',
+        body: JSON.stringify({ accountType: state.accountMode, tier: 'Ultra Low', leverage: 500, currency: 'USD' }),
+      });
+      if (res.account) {
+        state.accountsList = [...(state.accountsList || []), res.account];
+        showToast(`New MT5 ${res.account.accountType.toUpperCase()} #${res.account.accountNumber} opened!`, 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not open MT5 account', 'error');
+    }
   });
 
   // Top Movers & Top Stories / News Drawer
