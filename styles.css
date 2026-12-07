@@ -805,7 +805,7 @@ html, body {
 .chart-workspace {
   position: relative;
   display: flex;
-  height: clamp(430px, calc(100dvh - 268px), 700px);
+  height: clamp(460px, calc(100dvh - 235px), 720px);
   background: var(--bg-primary);
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
@@ -4471,4 +4471,196 @@ body.theme-light .txh-pill.active {
   font-size: 13.5px;
   line-height: 1.45;
   color: var(--text-muted, #94a3b8);
+}
+
+/* ==================== XM 360 ORDER TICKET SHEET ==================== */
+.ot-sheet {
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+.ot-body {
+  display: grid;
+  gap: 14px;
+}
+.ot-seg-wrap {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 4px auto 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.14);
+}
+.ot-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 22px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ot-seg-btn.active {
+  background: rgba(148, 163, 184, 0.28);
+  color: var(--text-primary);
+}
+.ot-unit-pill {
+  margin: 0 auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.ot-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 10px;
+}
+.ot-circle-step {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text-primary);
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ot-size-input {
+  width: 140px;
+  text-align: center;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-size: 32px;
+  font-weight: 700;
+}
+.ot-margin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted, #94a3b8);
+}
+.ot-margin-row strong {
+  color: var(--text-primary);
+}
+.ot-margin-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+.ot-margin-fill {
+  height: 100%;
+  background: #2fbd85;
+  border-radius: 999px;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.ot-margin-err {
+  text-align: center;
+  color: #ef4444;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ot-card {
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+.ot-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.ot-card-sub {
+  padding: 0 14px 14px;
+  display: grid;
+  gap: 10px;
+}
+.ot-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.3);
+  border: none;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.ot-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.18s ease;
+}
+.ot-switch.on {
+  background: #2fbd85;
+}
+.ot-switch.on::after {
+  transform: translateX(20px);
+}
+.ot-sub-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.14);
+}
+.ot-sub-seg button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ot-sub-seg button.active {
+  background: rgba(148, 163, 184, 0.28);
+  color: var(--text-primary);
+}
+.ot-cta {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: none;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ot-cta.buy {
+  background: #2fbd85;
+}
+.ot-cta.sell {
+  background: #e11d48;
+}
+.ot-cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
