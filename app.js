@@ -603,30 +603,53 @@ function closeAccountSheetModal() {
 function renderAccountSheet() {
   const list = $('account-sheet-list');
   if (!list) return;
-  const accounts = [
-    {
-      mode: 'live',
-      name: state.accountMeta.live?.name || 'Bonus',
-      id: state.accountMeta.live?.id || '382211100',
-      badge: 'Real',
-      pillClass: 'real',
-      balance: Number(state.wallets.live?.balance ?? 0),
-    },
-    {
-      mode: 'demo',
-      name: state.accountMeta.demo?.name || 'AFX-DEMO',
-      id: state.accountMeta.demo?.id || '168517034',
-      badge: 'Demo',
-      pillClass: 'demo',
-      balance: Number(state.wallets.demo?.balance ?? 10000),
-    },
-  ];
+  const serverAccounts = Array.isArray(state.accountsList) && state.accountsList.length > 0 ? state.accountsList : null;
+  const accounts = serverAccounts
+    ? serverAccounts.map((acc) => {
+        const mode = acc.accountType === 'live' ? 'live' : 'demo';
+        const isCurrentActive = Boolean(acc.isActive) || (state.accountMeta[mode]?.accountId === acc.id && state.accountMode === mode);
+        const bal = isCurrentActive
+          ? Number(state.wallets[mode]?.balance ?? acc.balance ?? 0)
+          : Number(acc.balance ?? 0);
+        return {
+          accountId: acc.id,
+          mode,
+          name: acc.tier || (mode === 'live' ? 'Bonus' : 'Standard'),
+          id: acc.accountNumber,
+          badge: mode === 'live' ? 'Real' : 'Demo',
+          pillClass: mode === 'live' ? 'real' : 'demo',
+          balance: bal,
+          isActive: Boolean(acc.isActive),
+        };
+      })
+    : [
+        {
+          accountId: state.accountMeta.live?.accountId || '',
+          mode: 'live',
+          name: state.accountMeta.live?.name || 'Bonus',
+          id: state.accountMeta.live?.id || '382211100',
+          badge: 'Real',
+          pillClass: 'real',
+          balance: Number(state.wallets.live?.balance ?? 0),
+          isActive: state.accountMode === 'live',
+        },
+        {
+          accountId: state.accountMeta.demo?.accountId || '',
+          mode: 'demo',
+          name: state.accountMeta.demo?.name || 'AFX-DEMO',
+          id: state.accountMeta.demo?.id || '168517034',
+          badge: 'Demo',
+          pillClass: 'demo',
+          balance: Number(state.wallets.demo?.balance ?? 10000),
+          isActive: state.accountMode === 'demo',
+        },
+      ];
 
   list.innerHTML = accounts
     .map((acct) => {
-      const isActive = state.accountMode === acct.mode;
+      const isActive = serverAccounts ? acct.isActive : state.accountMode === acct.mode;
       return `
-        <button class="account-sheet-item ${isActive ? 'active' : ''}" data-acct-mode="${acct.mode}" type="button">
+        <button class="account-sheet-item ${isActive ? 'active' : ''}" data-acct-id="${acct.accountId}" data-acct-mode="${acct.mode}" type="button">
           <div class="account-sheet-left">
             <div class="account-sheet-name-row">
               <span class="account-sheet-name">${acct.name}</span>
@@ -645,9 +668,52 @@ function renderAccountSheet() {
 
   list.querySelectorAll('[data-acct-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      switchAccountMode(btn.dataset.acctMode);
+      const accId = btn.dataset.acctId;
+      if (accId) {
+        activateTradingAccount(accId);
+      } else {
+        switchAccountMode(btn.dataset.acctMode);
+      }
     });
   });
+}
+
+async function activateTradingAccount(accId) {
+  closeAccountSheetModal();
+  const current = (state.accountsList || []).find((a) => a.id === accId);
+  if (current && current.isActive && current.accountType === state.accountMode) return;
+  setHomeLoading(true);
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/activate`, { method: 'POST' });
+    const acc = res.account;
+    if (acc) {
+      const mode = acc.accountType === 'live' ? 'live' : 'demo';
+      state.accountMode = mode;
+      state.accountsList = (state.accountsList || []).map((a) => ({
+        ...a,
+        isActive: a.id === acc.id,
+        balance: a.id === acc.id ? acc.balance : a.balance,
+      }));
+      if (state.accountMeta[mode]) {
+        state.accountMeta[mode].accountId = acc.id;
+        state.accountMeta[mode].id = acc.accountNumber;
+        state.accountMeta[mode].leverage = `${acc.leverage}:1`;
+        state.accountMeta[mode].name = acc.tier;
+        state.accountMeta[mode].serverName = acc.serverName;
+        state.accountMeta[mode].masterPassword = acc.masterPassword || '';
+        state.accountMeta[mode].investorPassword = acc.investorPassword || '';
+      }
+    }
+    await Promise.all([loadWallet(), loadPositions(), loadOrders(), loadTransactions()]);
+    const acctRes = await api('/api/accounts').catch(() => null);
+    if (acctRes?.accounts) state.accountsList = acctRes.accounts;
+    applyAccountModeUI();
+    showToast(`Switched to ${acc?.tier || ''} #${acc?.accountNumber || ''}`, 'info');
+  } catch (err) {
+    showToast(err.message || 'Could not switch account', 'error');
+  } finally {
+    setHomeLoading(false);
+  }
 }
 
 function openAccountSheetModal() {
@@ -2185,10 +2251,40 @@ function updateWalletScreenVisibility() {
   }
 }
 
+function populateInternalTransferAccounts() {
+  const wrap = $('wallet-internal-accounts-wrap');
+  const dirWrap = $('wallet-direction-wrap');
+  const fromSel = $('wallet-transfer-from');
+  const toSel = $('wallet-transfer-to');
+  if (!wrap || !dirWrap || !fromSel || !toSel) return;
+
+  const sameType = (state.accountsList || []).filter((a) => a.accountType === state.accountMode);
+  if (sameType.length >= 2) {
+    wrap.classList.remove('hidden');
+    dirWrap.classList.add('hidden');
+    const optsHtml = sameType
+      .map((a) => {
+        const bal = a.isActive ? Number(state.wallets[state.accountMode]?.balance ?? a.balance ?? 0) : Number(a.balance ?? 0);
+        return `<option value="${a.id}">${a.tier} (#${a.accountNumber}) — ${fmtMoney(bal)}</option>`;
+      })
+      .join('');
+    fromSel.innerHTML = optsHtml;
+    toSel.innerHTML = optsHtml;
+    const activeAcc = sameType.find((a) => a.isActive) || sameType[0];
+    const otherAcc = sameType.find((a) => a.id !== activeAcc.id) || sameType[1];
+    fromSel.value = activeAcc.id;
+    toSel.value = otherAcc.id;
+  } else {
+    wrap.classList.add('hidden');
+    dirWrap.classList.remove('hidden');
+  }
+}
+
 function setWalletTab(tab) {
   state.walletTab = tab;
   if (tab === 'transfer') {
     state.walletScreen = 'form';
+    populateInternalTransferAccounts();
   } else if (state.walletScreen !== 'form') {
     state.walletScreen = 'methods';
   }
@@ -2220,6 +2316,9 @@ async function submitWalletAction(e) {
     : $('wallet-method').value;
   const [from, to] = $('wallet-direction').value.split(':');
 
+  const isInternalAccountTransfer =
+    state.walletTab === 'transfer' && !$('wallet-internal-accounts-wrap')?.classList.contains('hidden');
+
   if (state.walletTab === 'withdraw') {
     if (!Number.isFinite(amount) || amount < 15) {
       showToast('Minimum withdrawal amount is 15 USD', 'error');
@@ -2249,12 +2348,18 @@ async function submitWalletAction(e) {
   const endpoints = {
     deposit: '/api/funds/v1/deposits',
     withdraw: '/api/funds/v1/withdrawals',
-    transfer: '/api/funds/v1/transfer',
+    transfer: isInternalAccountTransfer ? '/api/accounts/transfer' : '/api/funds/v1/transfer',
   };
   const txHash = state.walletTab === 'deposit' ? ($('deposit-tx-hash')?.value.trim() || '') : '';
   const payload =
     state.walletTab === 'transfer'
-      ? { from, to, amount }
+      ? isInternalAccountTransfer
+        ? {
+            fromAccountId: $('wallet-transfer-from')?.value,
+            toAccountId: $('wallet-transfer-to')?.value,
+            amount,
+          }
+        : { from, to, amount }
       : {
           amount,
           method,
@@ -2264,12 +2369,16 @@ async function submitWalletAction(e) {
 
   try {
     const res = await api(endpoints[state.walletTab], { method: 'POST', body: JSON.stringify(payload) });
+    if (isInternalAccountTransfer && res?.accounts) {
+      state.accountsList = res.accounts;
+      populateInternalTransferAccounts();
+    }
     if (state.walletTab === 'deposit' && res?.transaction?.status === 'PENDING') {
       showToast('Deposit request submitted (Pending)', 'success');
     } else if (state.walletTab === 'withdraw') {
       showToast('Withdrawal request submitted', 'success');
     } else {
-      showToast(`${state.walletTab.toUpperCase()} completed`, 'success');
+      showToast(isInternalAccountTransfer ? 'Internal transfer completed' : `${state.walletTab.toUpperCase()} completed`, 'success');
     }
     if (state.walletTab === 'deposit' && $('deposit-tx-hash')) {
       $('deposit-tx-hash').value = '';
@@ -4358,6 +4467,136 @@ function bindEvents() {
   $('hero-account-switch')?.addEventListener('click', openAccountSheetModal);
   $('hero-acct-pill')?.addEventListener('click', openAccountSheetModal);
   document.querySelectorAll('.js-switch-account').forEach((btn) => btn.addEventListener('click', openAccountSheetModal));
+function openCreateAccountWizard(defaultType = 'live') {
+  const modal = $('create-account-modal');
+  const body = $('create-acct-body');
+  const footer = $('create-acct-footer');
+  const progress = $('create-acct-progress');
+  if (!modal || !body || !footer) return;
+
+  let step = 1;
+  let selectedType = defaultType === 'demo' ? 'demo' : 'live';
+
+  const renderStep1 = () => {
+    if (progress) progress.style.width = '35%';
+    body.innerHTML = `
+      <h2 class="manage-sub-title" style="margin-top:8px;">Create Trading Account</h2>
+      <div class="create-acct-cards">
+        <button type="button" class="create-acct-card ${selectedType === 'live' ? 'selected' : ''}" data-ca-type="live">
+          <div class="create-acct-card-top">
+            <span class="create-acct-type-title real">Real</span>
+            <span class="create-acct-pill real">Live Trading</span>
+          </div>
+          <div class="create-acct-card-desc">Trade with real money and gain full access.</div>
+        </button>
+        <button type="button" class="create-acct-card ${selectedType === 'demo' ? 'selected' : ''}" data-ca-type="demo">
+          <div class="create-acct-card-top">
+            <span class="create-acct-type-title demo">Demo</span>
+            <span class="create-acct-pill demo">Practice Mode</span>
+          </div>
+          <div class="create-acct-card-desc">Practice trading with virtual funds and test your trading strategies.</div>
+        </button>
+      </div>
+    `;
+    footer.innerHTML = `<button type="button" id="create-acct-continue" class="manage-sub-cta">Continue</button>`;
+
+    body.querySelectorAll('[data-ca-type]').forEach((card) => {
+      card.addEventListener('click', () => {
+        selectedType = card.dataset.caType;
+        renderStep1();
+      });
+    });
+    $('create-acct-continue')?.addEventListener('click', () => {
+      step = 2;
+      renderStep2();
+    });
+  };
+
+  const renderStep2 = () => {
+    if (progress) progress.style.width = '100%';
+    body.innerHTML = `
+      <h2 class="manage-sub-title" style="margin-top:8px;">Configure ${selectedType === 'live' ? 'Real' : 'Demo'} MT5 Account</h2>
+      <p class="manage-sub-desc">Choose your MetaTrader 5 account specifications. You can create multiple accounts for internal transfers.</p>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Account Type</span>
+          <select id="ca-tier" class="xm-field-select">
+            <option value="Ultra Low">Ultra Low</option>
+            <option value="Standard">Standard</option>
+            <option value="Zero">Zero</option>
+            <option value="Shares">Shares</option>
+          </select>
+        </div>
+      </div>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Leverage</span>
+          <select id="ca-leverage" class="xm-field-select num">
+            <option value="500">500:1</option>
+            <option value="1000">1000:1</option>
+            <option value="200">200:1</option>
+            <option value="100">100:1</option>
+          </select>
+        </div>
+      </div>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Currency</span>
+          <select id="ca-currency" class="xm-field-select">
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+            <option value="GBP">GBP</option>
+          </select>
+        </div>
+      </div>
+      <div class="xm-field-box">
+        <div class="xm-field-col">
+          <span class="xm-field-label">Account Nickname (Optional)</span>
+          <input id="ca-name" class="xm-field-input" type="text" maxlength="32" placeholder="${selectedType === 'live' ? 'e.g. Scalp Live' : 'e.g. Practice 10k'}" />
+        </div>
+      </div>
+    `;
+    footer.innerHTML = `
+      <div style="display:flex;gap:10px;">
+        <button type="button" id="ca-back-step" class="manage-sub-cta" style="flex:0.45;background:transparent;color:var(--text-primary);">Back</button>
+        <button type="button" id="ca-submit-create" class="manage-sub-cta" style="flex:1;">Create Account</button>
+      </div>
+    `;
+    $('ca-back-step')?.addEventListener('click', () => {
+      step = 1;
+      renderStep1();
+    });
+    $('ca-submit-create')?.addEventListener('click', async () => {
+      const btn = $('ca-submit-create');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/accounts', {
+          method: 'POST',
+          body: JSON.stringify({
+            accountType: selectedType,
+            tier: $('ca-tier')?.value || 'Ultra Low',
+            leverage: Number($('ca-leverage')?.value) || 500,
+            currency: $('ca-currency')?.value || 'USD',
+            name: $('ca-name')?.value.trim() || undefined,
+          }),
+        });
+        if (res.account) {
+          state.accountsList = [...(state.accountsList || []), res.account];
+          modal.classList.add('hidden');
+          await activateTradingAccount(res.account.id);
+          showToast(`New ${selectedType === 'live' ? 'Real' : 'Demo'} MT5 #${res.account.accountNumber} created!`, 'success');
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not create account', 'error');
+        btn.disabled = false;
+      }
+    });
+  };
+
+  renderStep1();
+  modal.classList.remove('hidden');
+}
+
   $('btn-switch-acct-modal')?.addEventListener('click', () => {
     $('profile-modal')?.classList.add('hidden');
     openAccountSheetModal();
@@ -4368,8 +4607,9 @@ function bindEvents() {
   });
   $('account-sheet-create-btn')?.addEventListener('click', () => {
     closeAccountSheetModal();
-    showToast('New MT5 account creation coming soon', 'info');
+    openCreateAccountWizard(state.accountMode);
   });
+  $('hero-plus-btn')?.addEventListener('click', () => openCreateAccountWizard(state.accountMode));
 
   $('btn-toggle-balance').addEventListener('click', () => {
     state.hideBalance = !state.hideBalance;
@@ -4649,20 +4889,9 @@ function bindEvents() {
   document.querySelectorAll('.manage-setting-row').forEach((row) => {
     row.addEventListener('click', () => handleManageSetting(row.dataset.manageSetting));
   });
-  $('manage-fab-add')?.addEventListener('click', async () => {
-    try {
-      const res = await api('/api/accounts', {
-        method: 'POST',
-        body: JSON.stringify({ accountType: state.accountMode, tier: 'Ultra Low', leverage: 500, currency: 'USD' }),
-      });
-      if (res.account) {
-        state.accountsList = [...(state.accountsList || []), res.account];
-        showToast(`New MT5 ${res.account.accountType.toUpperCase()} #${res.account.accountNumber} opened!`, 'success');
-        openMt5CredentialsModal(res.account, 'details');
-      }
-    } catch (err) {
-      showToast(err.message || 'Could not open MT5 account', 'error');
-    }
+  $('manage-fab-add')?.addEventListener('click', () => {
+    $('manage-modal')?.classList.add('hidden');
+    openCreateAccountWizard(state.accountMode);
   });
 
   // Top Movers & Top Stories / News Drawer
@@ -4685,6 +4914,7 @@ function bindEvents() {
   });
 
   // Modal close buttons & backdrop clicks
+  $('create-acct-close')?.addEventListener('click', () => $('create-account-modal')?.classList.add('hidden'));
   $('manage-sub-back')?.addEventListener('click', () => $('manage-sub-modal')?.classList.add('hidden'));
   $('manage-sub-close')?.addEventListener('click', () => {
     $('manage-sub-modal')?.classList.add('hidden');
