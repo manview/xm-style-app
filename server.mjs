@@ -149,12 +149,17 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (method === 'GET' && !pathname.startsWith('/api/') && !pathname.startsWith('/pubapi/')) {
+    if ((method === 'GET' || method === 'HEAD') && !pathname.startsWith('/api/') && !pathname.startsWith('/pubapi/')) {
+      if (pathname === '/admin') {
+        res.writeHead(302, { Location: `/admin/${urlObj.search || ''}` });
+        res.end();
+        return;
+      }
       if (pathname.startsWith('/node_modules/lightweight-charts/dist/')) {
         const sub = pathname.slice('/node_modules/lightweight-charts/dist/'.length);
         if (serveStaticFile(res, CHARTS_DIST_DIR, sub)) return;
       }
-      if (pathname === '/admin' || pathname === '/admin/') {
+      if (pathname === '/admin/') {
         if (serveStaticFile(res, PUBLIC_DIR, 'admin/index.html')) return;
       }
       const target = pathname === '/' ? 'index.html' : pathname;
