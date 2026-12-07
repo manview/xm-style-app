@@ -167,6 +167,7 @@ export async function handleAdminRoutes(
         country: u.country,
         role: u.role,
         status: u.status,
+        freezeReason: u.freezeReason || '',
         kycStatus: u.kycStatus,
         activeAccount: u.activeAccount,
         createdAt: u.createdAt
@@ -268,11 +269,18 @@ export async function handleAdminRoutes(
       nextPasswordHash = hashPassword(pw);
     }
 
+    const nextFreezeReason =
+      body.freezeReason !== undefined
+        ? String(body.freezeReason).trim().slice(0, 300)
+        : nextStatus === 'ACTIVE'
+          ? ''
+          : row.freeze_reason || '';
+
     db.prepare(`
       UPDATE users
-      SET email = ?, password_hash = ?, status = ?, kyc_status = ?, role = ?, full_name = ?, phone = ?, country = ?
+      SET email = ?, password_hash = ?, status = ?, freeze_reason = ?, kyc_status = ?, role = ?, full_name = ?, phone = ?, country = ?
       WHERE id = ?
-    `).run(nextEmail, nextPasswordHash, nextStatus, nextKyc, nextRole, nextName, nextPhone, nextCountry, targetId);
+    `).run(nextEmail, nextPasswordHash, nextStatus, nextFreezeReason, nextKyc, nextRole, nextName, nextPhone, nextCountry, targetId);
 
     const setExactBalance = (accountType, nextVal) => {
       const targetBal = roundPrice(Math.max(0, Number(nextVal)), 2);

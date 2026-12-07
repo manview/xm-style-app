@@ -271,7 +271,13 @@ async function renderUsers(container, query = '') {
       if (act === 'toggle-freeze') {
         try {
           const next = btn.dataset.status === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
-          await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+          let freezeReason = '';
+          if (next === 'FROZEN') {
+            const entered = window.prompt('Enter Freeze Reason (shown to user):', 'Account under security review');
+            if (entered === null) return;
+            freezeReason = entered.trim();
+          }
+          await api(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next, freezeReason }) });
           showToast(`User ${next}`);
         } catch (err) {
           showToast(err.message);
@@ -348,6 +354,10 @@ async function openUserDetail(container, userId) {
                 <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
               </select>
             </div>
+          </div>
+          <div style="grid-column:1 / -1;">
+            <label style="font-size:12px;color:#606266;">Freeze Reason (shown to user when FROZEN)</label>
+            <input id="edit-freeze-reason" class="el-input" style="width:100%" value="${u.freezeReason || ''}" placeholder="e.g. Suspicious activity / KYC verification required" />
           </div>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -429,6 +439,7 @@ async function openUserDetail(container, userId) {
       country: $('edit-country').value.trim(),
       kycStatus: $('edit-kyc').value,
       status: $('edit-status').value,
+      freezeReason: $('edit-freeze-reason').value.trim(),
       role: $('edit-role').value
     };
     const newPw = $('edit-password').value.trim();

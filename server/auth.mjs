@@ -89,7 +89,11 @@ export function authenticateRequest(req) {
   if (!payload?.sub) return null;
   const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
   const user = mapUser(row);
-  if (!user || user.status === 'FROZEN') return null;
+  if (!user) return null;
+  if (user.status === 'FROZEN') {
+    req._frozenReason = user.freezeReason || 'Contact Aurelia Fx support.';
+    return null;
+  }
   return user;
 }
 
@@ -146,7 +150,10 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       return true;
     }
     if (user.status === 'FROZEN') {
-      sendJson(res, 403, { error: 'Account is frozen. Contact Aurelia Fx support.' });
+      const msg = user.freezeReason
+        ? `Account frozen: ${user.freezeReason}`
+        : 'Account is frozen. Contact Aurelia Fx support.';
+      sendJson(res, 403, { error: msg, freezeReason: user.freezeReason || '' });
       return true;
     }
     ensureUserWallets(user.id);
@@ -169,7 +176,10 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
     } else {
       if (user.status === 'FROZEN') {
-        sendJson(res, 403, { error: 'Account is frozen. Contact Aurelia Fx support.' });
+        const msg = user.freezeReason
+          ? `Account frozen: ${user.freezeReason}`
+          : 'Account is frozen. Contact Aurelia Fx support.';
+        sendJson(res, 403, { error: msg, freezeReason: user.freezeReason || '' });
         return true;
       }
       ensureUserWallets(user.id);
@@ -182,6 +192,10 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
   if (method === 'GET' && pathname === '/api/auth/me') {
     const user = authenticateRequest(req);
     if (!user) {
+      if (req._frozenReason) {
+        sendJson(res, 403, { error: `Account frozen: ${req._frozenReason}`, freezeReason: req._frozenReason });
+        return true;
+      }
       sendJson(res, 401, { error: 'Unauthorized' });
       return true;
     }

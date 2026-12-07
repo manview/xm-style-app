@@ -31,6 +31,7 @@ export function mapUser(row) {
     language: row.language || 'en',
     role: row.role || 'USER',
     status: row.status || 'ACTIVE',
+    freezeReason: row.freeze_reason || '',
     passwordHash: row.password_hash,
     activeAccount: row.active_account,
     kycStatus: row.kyc_status,
@@ -394,6 +395,9 @@ function createSchema(db) {
   }
   if (!hasCol('status')) {
     db.exec("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'ACTIVE'");
+  }
+  if (!hasCol('freeze_reason')) {
+    db.exec("ALTER TABLE users ADD COLUMN freeze_reason TEXT DEFAULT ''");
   }
 }
 

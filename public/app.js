@@ -4130,9 +4130,18 @@ async function init() {
       await bootstrapData();
       connectWebSocket();
       return;
-    } catch {
+    } catch (err) {
       localStorage.removeItem('xm_token');
       state.token = '';
+      showAuth();
+      if (err?.message && err.message.toLowerCase().includes('frozen')) {
+        if ($('auth-error')) {
+          $('auth-error').textContent = err.message;
+          $('auth-error').classList.remove('hidden');
+        }
+        showToast(err.message, 'error');
+      }
+      return;
     }
   }
   showAuth();
