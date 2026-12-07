@@ -97,7 +97,9 @@ export function createChartEngine({ chartEl, drawLayerEl, hintEl, onOhlcChange }
       borderColor: 'rgba(255, 255, 255, 0.08)',
       timeVisible: true,
       secondsVisible: false,
-      rightOffset: 6,
+      rightOffset: 4,
+      barSpacing: 11,
+      minBarSpacing: 4,
     },
     handleScroll: {
       mouseWheel: true,
@@ -496,7 +498,12 @@ export function createChartEngine({ chartEl, drawLayerEl, hintEl, onOhlcChange }
       }))
     );
 
-    chart.timeScale().fitContent();
+    const total = clean.length;
+    if (total > 28) {
+      chart.timeScale().setVisibleLogicalRange({ from: total - 28, to: total + 3 });
+    } else {
+      chart.timeScale().fitContent();
+    }
     if (lastBar) emitOhlc(lastBar);
     renderDrawings();
   }
