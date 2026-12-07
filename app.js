@@ -347,7 +347,7 @@ function showApp() {
 async function handleAuthSuccess(res) {
   state.token = res.token || res.accessToken || '';
   if (state.token) localStorage.setItem('xm_token', state.token);
-  state.user = res.user || { email: 'demo@xm360.app', name: 'XM Trader' };
+  state.user = res.user || { email: 'demo@xm360.app', name: 'Aurelia Trader' };
   if (state.user.activeAccount) state.accountMode = state.user.activeAccount;
   showApp();
   updateProfileUi();
@@ -1435,7 +1435,7 @@ function renderTradeNewsAnalysis() {
   const insights = computeTradeInsights(sym, state.tradeCandles);
   const briefs = [
     {
-      source: 'XM Technical Brief',
+      source: 'Aurelia Technical Brief',
       time: `${state.activeTf} Structure`,
       title: `${sym}: ${insights.shortScore.bias} short-term bias above ${fmtPrice(sym, insights.support)}`,
       body: `Price action is testing ${insights.posPct.toFixed(0)}% of its daily range. Immediate resistance sits at ${fmtPrice(sym, insights.resistance)}, while buyers defend ${fmtPrice(sym, insights.support)}.`,
@@ -2146,7 +2146,7 @@ function updateWalletScreenVisibility() {
     transfer: 'Transfer Funds',
   };
   if ($('wallet-modal-title')) {
-    $('wallet-modal-title').textContent = isFunding ? 'Funding' : (titles[state.walletTab] || 'XM Wallet');
+    $('wallet-modal-title').textContent = isFunding ? 'Funding' : (titles[state.walletTab] || 'Aurelia Wallet');
   }
   if ($('wallet-back-btn')) $('wallet-back-btn').classList.toggle('hidden', isFunding);
   if ($('wallet-subtabs')) $('wallet-subtabs').classList.toggle('hidden', isFunding);
@@ -2705,7 +2705,7 @@ async function renderMoreContent() {
       <div class="surface-card">
         <h3 style="margin:0 0 6px;font-size:15px;">Aurelia Traders Club</h3>
         <p class="muted" style="font-size:12.5px;margin:0 0 12px;">
-          Earn XM Coins (XMC) on every trade and redeem them for trading bonuses or cash rewards.
+          Earn Aurelia Coins (XMC) on every trade and redeem them for trading bonuses or cash rewards.
         </p>
         <button class="btn-primary-full js-open-club-inline" type="button">Open Aurelia Traders Club</button>
       </div>
@@ -2785,19 +2785,19 @@ const CLUB_TIERS = [
 const CLUB_FAQS = [
   { q: 'How do I join the Aurelia Traders Club?', a: 'Every verified Aurelia Fx client is automatically enrolled in the Aurelia Traders Club at Bronze status upon opening a real trading account.' },
   { q: 'How do I upgrade?', a: 'Your status upgrades automatically as soon as your cumulative closed trading volume reaches the next tier milestone ($1M Silver, $10M Gold, $50M Platinum, $200M Elite).' },
-  { q: 'What is XMC worth?', a: 'XM Coins (XMC) can be redeemed anytime for Trading Bonus ($10 per XMC) or withdrawable Cash ($3 per XMC) directly in the Redeem Now tab.' },
+  { q: 'What is XMC worth?', a: 'Aurelia Coins (XMC) can be redeemed anytime for Trading Bonus ($10 per XMC) or withdrawable Cash ($3 per XMC) directly in the Redeem Now tab.' },
   { q: 'When do my XMC expire?', a: 'XMC remain active as long as you place at least one trade every 90 days. Extended account inactivity may cause unused XMC to expire.' },
   { q: 'How do I redeem my XMC?', a: 'Open the Redeem Now tab in Aurelia Traders Club, choose Trading Bonus or Cash, enter the XMC amount, and tap Redeem Now for instant credit.' },
 ];
 
 function getInitials(name) {
-  const parts = String(name || 'XM Trader').trim().split(/\s+/).filter(Boolean);
+  const parts = String(name || 'Aurelia Trader').trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return String(parts[0] || 'XT').slice(0, 2).toUpperCase();
 }
 
 function updateProfileUi() {
-  const name = state.user?.name || 'XM Trader';
+  const name = state.user?.name || 'Aurelia Trader';
   const email = state.user?.email || 'demo@xm360.app';
   const club = state.tradersClub;
   const tierIdx = Math.max(0, CLUB_TIERS.findIndex((t) => t.name === club.status));
@@ -2861,12 +2861,12 @@ function renderClubHomeTab(host) {
 
   host.innerHTML = `
     <p class="club-intro-text">
-      Earn XM Coins (XMC) every time you trade and redeem them for trading bonuses or cash rewards.
+      Earn Aurelia Coins (XMC) every time you trade and redeem them for trading bonuses or cash rewards.
     </p>
 
     <div class="club-balance-hero-card">
       <div class="club-balance-left">
-        <img src="/assets/loyalty-program/icons/xmc-coin.webp" alt="XMC" class="club-coin-lg" />
+        <img src="./assets/logo/afx-coin.svg" alt="XMC" class="club-coin-lg" />
         <div class="club-balance-meta">
           <span class="club-muted-label">XMC Balance</span>
           <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} XMC</strong>
@@ -3156,7 +3156,7 @@ function renderClubRedeemTab(host) {
   host.innerHTML = `
     <div class="club-balance-hero-card">
       <div class="club-balance-left">
-        <img src="/assets/loyalty-program/icons/xmc-coin.webp" alt="XMC" class="club-coin-lg" />
+        <img src="./assets/logo/afx-coin.svg" alt="XMC" class="club-coin-lg" />
         <div class="club-balance-meta">
           <span class="club-muted-label">Available to Redeem</span>
           <strong class="club-balance-val num">${club.xmcAvailable.toFixed(2)} XMC</strong>
@@ -3402,7 +3402,7 @@ function renderSettingsScreen(screen = 'main') {
       </div>
     `;
   } else if (screen === 'personal') {
-    const userName = state.user?.name || 'XM Trader';
+    const userName = state.user?.name || 'Aurelia Trader';
     const userEmail = state.user?.email || 'demo@xm360.app';
     bodyEl.innerHTML = `
       <div class="manage-settings-card">
@@ -4059,7 +4059,7 @@ function bindEvents() {
     showToast('IFSC is an 11-character alphanumeric code (e.g. BARB0XXXXXX) identifying your bank branch in India.', 'info');
   });
   $('btn-withdraw-important-info')?.addEventListener('click', () => {
-    showToast('Minimum withdrawal is 15 USD. Requests are processed within 1–24 hours with 0% XM fee.', 'info');
+    showToast('Minimum withdrawal is 15 USD. Requests are processed within 1–24 hours with 0% Aurelia fee.', 'info');
   });
   $('btn-refresh-wallet').addEventListener('click', async () => {
     await Promise.all([loadWallet(), loadTransactions()]);
