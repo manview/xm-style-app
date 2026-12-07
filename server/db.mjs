@@ -299,9 +299,18 @@ function createSchema(db) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS analytics_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      event_name TEXT NOT NULL,
+      meta_json TEXT,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trading_accounts_user ON trading_accounts(user_id, account_type);
     CREATE INDEX IF NOT EXISTS idx_alerts_symbol_status ON price_alerts(symbol, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_analytics_created ON analytics_events(created_at);
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all();

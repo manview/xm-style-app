@@ -738,5 +738,18 @@ export async function handleModuleRoutes(
     return true;
   }
 
+  // --- Analytics Event Tracking ---
+  if (method === 'POST' && pathname === '/api/analytics/event') {
+    const user = authenticateRequest(req);
+    const body = await readJsonBody(req);
+    const eventName = String(body.event || 'page_view').trim().slice(0, 64);
+    const metaJson = body.meta ? JSON.stringify(body.meta).slice(0, 500) : null;
+    getDb()
+      .prepare('INSERT INTO analytics_events (id, user_id, event_name, meta_json, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(uid('evt'), user?.id || null, eventName, metaJson, new Date().toISOString());
+    sendJson(res, 201, { ok: true });
+    return true;
+  }
+
   return false;
 }

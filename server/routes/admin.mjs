@@ -375,5 +375,66 @@ export async function handleAdminRoutes(
     return true;
   }
 
+  // 7. Platform Analytics
+  if (method === 'GET' && pathname === '/api/admin/analytics') {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      const dayKey = d.toISOString().slice(0, 10);
+      const dep =
+        db
+          .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'DEPOSIT' AND status = 'SUCCESS' AND substr(created_at, 1, 10) = ?")
+          .get(dayKey)?.s || 0;
+      const wd =
+        db
+          .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'WITHDRAWAL' AND status = 'SUCCESS' AND substr(created_at, 1, 10) = ?")
+          .get(dayKey)?.s || 0;
+      const lots =
+        db
+          .prepare('SELECT COALESCE(SUM(lots), 0) AS s FROM positions WHERE substr(opened_at, 1, 10) = ?')
+          .get(dayKey)?.s || 0;
+      days.push({
+        day: dayKey.slice(5),
+        deposits: roundPrice(dep, 2),
+        withdrawals: roundPrice(wd, 2),
+        lots: roundPrice(lots, 2)
+      });
+    }
+
+    const topSymbols = db
+      .prepare(`
+        SELECT symbol, COUNT(*) AS trades, COALESCE(SUM(lots), 0) AS totalLots, COALESCE(SUM(realized_pnl), 0) AS totalPnl
+        FROM positions
+        GROUP BY symbol
+        ORDER BY trades DESC
+        LIMIT 8
+      `)
+      .all();
+
+    const totalUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get()?.cnt || 0;
+    const verifiedUsers = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE kyc_status = 'VERIFIED'").get()?.cnt || 0;
+    const fundedUsers = db.prepare("SELECT COUNT(DISTINCT user_id) AS cnt FROM transactions WHERE type = 'DEPOSIT' AND status = 'SUCCESS'").get()?.cnt || 0;
+    const activeTraders = db.prepare('SELECT COUNT(DISTINCT user_id) AS cnt FROM positions').get()?.cnt || 0;
+    const copyTraders = db.prepare("SELECT COUNT(DISTINCT user_id) AS cnt FROM copy_subscriptions WHERE status = 'ACTIVE'").get()?.cnt || 0;
+
+    const recentEvents = db
+      .prepare(`
+        SELECT e.*, u.email AS user_email
+        FROM analytics_events e
+        LEFT JOIN users u ON u.id = e.user_id
+        ORDER BY e.created_at DESC
+        LIMIT 25
+      `)
+      .all();
+
+    sendJson(res, 200, {
+      dailySeries: days,
+      topSymbols,
+      funnel: { totalUsers, verifiedUsers, fundedUsers, activeTraders, copyTraders },
+      recentEvents
+    });
+    return true;
+  }
+
   return false;
 }

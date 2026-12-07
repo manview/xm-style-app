@@ -248,6 +248,13 @@ async function api(path, options = {}) {
   return data;
 }
 
+function trackEvent(event, meta = null) {
+  api('/api/analytics/event', {
+    method: 'POST',
+    body: JSON.stringify({ event, meta }),
+  }).catch(() => {});
+}
+
 function getDigits(symbol) {
   const m = state.markets.find((x) => x.symbol === symbol);
   if (m && typeof m.digits === 'number') return m.digits;
@@ -2698,6 +2705,7 @@ async function sendAiQuery(question) {
 // ==================== NAVIGATION & MODALS ====================
 function switchTab(tab) {
   state.activeTab = tab;
+  trackEvent('tab_view', { tab });
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${tab}`).classList.add('active');
   document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
