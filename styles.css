@@ -805,7 +805,7 @@ html, body {
 .chart-workspace {
   position: relative;
   display: flex;
-  height: 295px;
+  height: clamp(410px, calc(100dvh - 300px), 680px);
   background: var(--bg-primary);
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
