@@ -8,7 +8,7 @@ export function getEmailConfig() {
   return {
     provider: (map.email_provider || process.env.EMAIL_PROVIDER || 'resend').toLowerCase(),
     apiKey: map.email_api_key || process.env.RESEND_API_KEY || process.env.BREVO_API_KEY || '',
-    fromEmail: map.email_from || process.env.EMAIL_FROM || 'noreply@aureliafx.com',
+    fromEmail: map.email_from || process.env.EMAIL_FROM || 'onboarding@resend.dev',
     fromName: map.email_from_name || process.env.EMAIL_FROM_NAME || 'Aurelia Fx',
     appUrl: map.email_app_url || process.env.APP_URL || 'https://aureliafx.up.railway.app'
   };
