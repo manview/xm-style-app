@@ -4,6 +4,15 @@ let currentView = 'dashboard';
 
 const $ = (id) => document.getElementById(id);
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function showToast(msg) {
   const el = $('toast');
   el.textContent = msg;
