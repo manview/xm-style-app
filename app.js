@@ -438,6 +438,10 @@ function setHomeLoading(isLoading) {
       )
       .join('')}</div>`;
   }
+  if (isLoading) {
+    if ($('top-movers-list')) $('top-movers-list').innerHTML = renderSkeletonRowsHtml(3);
+    if ($('top-stories-list')) $('top-stories-list').innerHTML = renderSkeletonRowsHtml(3);
+  }
 }
 
 async function loadUserExtras() {
@@ -2061,6 +2065,13 @@ function openWalletModal(tab = 'funding', opts = {}) {
     renderWalletView();
   }
   $('wallet-modal').classList.remove('hidden');
+  if ($('transactions-list')) {
+    $('transactions-list').innerHTML = renderSkeletonRowsHtml(3);
+  }
+  Promise.allSettled([loadWallet(), loadTransactions()]).then(() => {
+    updateAccountMetrics();
+    renderWalletView();
+  });
   if (opts.scrollToHistory) {
     setTimeout(() => {
       $('wallet-history-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2652,6 +2663,18 @@ function openManageModal() {
   $('manage-demo-balance-form')?.classList.add('hidden');
   renderManageModal();
   $('manage-modal').classList.remove('hidden');
+  if ($('manage-stats-list')) {
+    $('manage-stats-list').innerHTML = renderSkeletonRowsHtml(4);
+  }
+  Promise.allSettled([
+    loadWallet(),
+    api('/api/accounts').then((r) => {
+      if (r?.accounts) state.accountsList = r.accounts;
+    }),
+  ]).then(() => {
+    updateAccountMetrics();
+    renderManageModal();
+  });
 }
 
 function renderManageStats() {
@@ -3669,6 +3692,7 @@ async function switchTab(tab) {
     initChartIfNeeded();
     updateTradeHeader();
     updateTradePrices();
+    if ($('trade-detail-body')) $('trade-detail-body').innerHTML = renderSkeletonRowsHtml(2);
     loadCandles(state.activeSymbol, state.activeTf);
   } else {
     toggleFullscreenChart(false);
@@ -3681,9 +3705,17 @@ async function switchTab(tab) {
       await loadPositions();
       renderPositionsView();
     } else if (tab === 'home') {
+      setHomeLoading(true);
+      await Promise.allSettled([loadWallet(), loadPositions()]);
+      setHomeLoading(false);
+      updateAccountMetrics();
       renderHomePortfolioPreview();
+      renderTopMovers();
+      renderTopStories();
     } else if (tab === 'more') {
       renderMoreGrid();
+      if ($('more-detail-panel')) $('more-detail-panel').innerHTML = renderSkeletonRowsHtml(4);
+      await loadUserExtras();
       renderMoreContent();
     }
   }
