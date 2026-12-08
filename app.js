@@ -4746,6 +4746,36 @@ function bindEvents() {
   // Auth
   $('btn-demo-auth').addEventListener('click', loginDemo);
   $('auth-form').addEventListener('submit', submitAuthForm);
+  $('btn-forgot-password')?.addEventListener('click', async () => {
+    const email = $('auth-email')?.value.trim() || window.prompt('Enter your registered email:');
+    if (!email || !email.includes('@')) return showToast('Enter a valid email address', 'error');
+    try {
+      const res = await api('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      showToast(res.message || 'Password reset link sent to your email', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to send reset link', 'error');
+    }
+  });
+  const urlResetToken = new URLSearchParams(window.location.search).get('resetToken');
+  if (urlResetToken) {
+    setTimeout(async () => {
+      const nextPw = window.prompt('Enter your new password (min 6 characters):');
+      if (!nextPw || nextPw.length < 6) return;
+      try {
+        const res = await api('/api/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ token: urlResetToken, newPassword: nextPw }),
+        });
+        showToast(res.message || 'Password reset successful!', 'success');
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch (err) {
+        showToast(err.message || 'Reset failed', 'error');
+      }
+    }, 300);
+  }
   document.querySelectorAll('.auth-tab').forEach((btn) => {
     btn.addEventListener('click', () => setAuthMode(btn.dataset.authMode));
   });
