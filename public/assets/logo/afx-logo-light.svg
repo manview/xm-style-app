@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Aurelia Fx Logo (Dark Background)</title>
+  <path fill="#FFFFFF" d="
+    M 128 28
+    L 224 228
+    L 178 228
+    L 128 116
+    L 78 228
+    L 32 228
+    Z
+  "/>
+  <rect x="88" y="176" width="80" height="26" rx="4" fill="#F59E0B"/>
+</svg>
