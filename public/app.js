@@ -575,8 +575,14 @@ async function loadMarkets() {
 async function loadWallet() {
   try {
     const res = await api('/api/funds/v1/wallets');
-    if (res.demo) state.wallets.demo = res.demo;
-    if (res.live) state.wallets.live = res.live;
+    if (res.demo) {
+      state.wallets.demo = res.demo;
+      if (state.accountMeta.demo) state.accountMeta.demo.credit = Number(res.demo.credit || 0);
+    }
+    if (res.live) {
+      state.wallets.live = res.live;
+      if (state.accountMeta.live) state.accountMeta.live.credit = Number(res.live.credit || 0);
+    }
     if (res.activeAccount) state.accountMode = res.activeAccount;
   } catch {
     // ignore
@@ -859,7 +865,8 @@ function updateAccountMetrics() {
   const w = getActiveWallet();
   const openPnl = state.positions.reduce((sum, p) => sum + calcPositionPnl(p), 0);
   const balance = Number(w.balance || 0);
-  const equity = balance + openPnl;
+  const credit = Number(w.credit ?? state.accountMeta[state.accountMode]?.credit ?? 0);
+  const equity = balance + credit + openPnl;
   const marginUsed = state.positions.reduce((sum, p) => {
     const cs = getContractSize(p.symbol);
     const openPx = Number(p.openPrice ?? p.open_price ?? 1);

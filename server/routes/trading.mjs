@@ -46,7 +46,8 @@ export function getWalletSummary(userId, accountType) {
   unrealizedPnl = roundPrice(unrealizedPnl, 2);
   lockedMargin = roundPrice(lockedMargin, 2);
   const balance = roundPrice(wallet.balance, 2);
-  const equity = roundPrice(balance + unrealizedPnl, 2);
+  const credit = roundPrice(wallet.credit || 0, 2);
+  const equity = roundPrice(balance + credit + unrealizedPnl, 2);
   const freeMargin = roundPrice(equity - lockedMargin, 2);
   const marginLevel = lockedMargin > 0 ? roundPrice((equity / lockedMargin) * 100, 2) : 0;
 
@@ -55,6 +56,7 @@ export function getWalletSummary(userId, accountType) {
     accountType,
     currency: wallet.currency,
     balance,
+    credit,
     equity,
     lockedMargin,
     freeMargin,

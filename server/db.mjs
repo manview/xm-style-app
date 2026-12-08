@@ -47,6 +47,7 @@ export function mapWallet(row) {
     accountType: row.account_type,
     currency: row.currency,
     balance: row.balance,
+    credit: Number(row.credit ?? 0),
     lockedMargin: row.locked_margin,
     createdAt: row.created_at
   };
@@ -419,6 +420,11 @@ function createSchema(db) {
   }
   if (!hasAccCol('balance')) {
     db.exec("ALTER TABLE trading_accounts ADD COLUMN balance REAL DEFAULT 0");
+  }
+
+  const walCols = db.prepare('PRAGMA table_info(wallets)').all();
+  if (!walCols.some((c) => c.name === 'credit')) {
+    db.exec('ALTER TABLE wallets ADD COLUMN credit REAL NOT NULL DEFAULT 0');
   }
 }
 

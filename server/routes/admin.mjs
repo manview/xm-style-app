@@ -369,13 +369,32 @@ export async function handleAdminRoutes(
     try {
       if (action === 'approve') {
         db.prepare("UPDATE transactions SET status = 'SUCCESS' WHERE id = ?").run(txId);
+        let bonusAmount = 0;
         if (txRow.type === 'DEPOSIT') {
           db.prepare('UPDATE wallets SET balance = balance + ? WHERE id = ?').run(txRow.amount, txRow.wallet_id);
+          db.prepare('UPDATE trading_accounts SET balance = balance + ? WHERE user_id = ? AND account_type = ? AND is_active = 1')
+            .run(txRow.amount, txRow.user_id, txRow.account_type);
+          if (txRow.account_type === 'live') {
+            const usedBonus =
+              db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE user_id = ? AND type = 'BONUS' AND status = 'SUCCESS'")
+                .get(txRow.user_id)?.s || 0;
+            const remainingCap = Math.max(0, 500 - Number(usedBonus));
+            bonusAmount = Math.min(remainingCap, roundPrice(Number(txRow.amount) * 0.5, 2));
+            if (bonusAmount > 0) {
+              db.prepare('UPDATE wallets SET credit = COALESCE(credit, 0) + ? WHERE id = ?').run(bonusAmount, txRow.wallet_id);
+              db.prepare(`
+                INSERT INTO transactions (id, user_id, wallet_id, account_type, type, method, amount, status, reference_id, created_at)
+                VALUES (?, ?, ?, 'live', 'BONUS', '50% Deposit Bonus', ?, 'SUCCESS', ?, ?)
+              `).run(uid('bon'), txRow.user_id, txRow.wallet_id, bonusAmount, `BON-${txRow.reference_id || txId}`, new Date().toISOString());
+            }
+          }
         }
         createNotification(
           txRow.user_id,
           `${txRow.type === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} Approved`,
-          `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was approved.`,
+          bonusAmount > 0
+            ? `Your deposit of $${txRow.amount} (${txRow.method}) was approved + $${bonusAmount.toFixed(2)} (50% Bonus) credited!`
+            : `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was approved.`,
           'FUNDS'
         );
       } else {
