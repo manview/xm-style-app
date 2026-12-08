@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { getDb, DATA_DIR, uid, ensureUserWallets, mapUser, createNotification } from './db.mjs';
 import { getWalletSummary } from './routes/trading.mjs';
+import { sendWelcomeEmail, sendPasswordResetLinkEmail, getEmailConfig } from './email.mjs';
 
 const SECRET_FILE = path.join(DATA_DIR, '.secret');
 
@@ -125,6 +126,7 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
 
     ensureUserWallets(id);
     const user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    sendWelcomeEmail(user);
     const token = signToken({ sub: user.id, email: user.email });
     sendJson(res, 201, { token, user: sanitizeUser(user) });
     return true;
@@ -287,6 +289,48 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
       'FUNDS'
     );
     sendJson(res, 200, { demo: getWalletSummary(user.id, 'demo') });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/forgot-password') {
+    const body = await readJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      sendJson(res, 400, { error: 'Valid email is required' });
+      return true;
+    }
+    const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (row) {
+      const resetToken = crypto.randomBytes(24).toString('hex');
+      const resetExpires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+      db.prepare('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?').run(resetToken, resetExpires, row.id);
+      const cfg = getEmailConfig();
+      const resetUrl = `${cfg.appUrl.replace(/\/$/, '')}/?resetToken=${resetToken}`;
+      sendPasswordResetLinkEmail(mapUser(row), resetUrl);
+    }
+    sendJson(res, 200, { ok: true, message: 'If that email exists, a password reset link has been sent.' });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/reset-password') {
+    const body = await readJsonBody(req);
+    const token = String(body.token || '').trim();
+    const newPassword = String(body.newPassword || '');
+    if (!token || newPassword.length < 6) {
+      sendJson(res, 400, { error: 'Valid reset token and new password (min 6 chars) required' });
+      return true;
+    }
+    const row = db.prepare('SELECT * FROM users WHERE reset_token = ?').get(token);
+    if (!row || !row.reset_expires || new Date(row.reset_expires).getTime() < Date.now()) {
+      sendJson(res, 400, { error: 'Reset link is invalid or expired' });
+      return true;
+    }
+    db.prepare("UPDATE users SET password_hash = ?, reset_token = '', reset_expires = '' WHERE id = ?").run(
+      hashPassword(newPassword),
+      row.id
+    );
+    createNotification(row.id, 'Password Reset', 'Your account password was reset successfully.', 'SECURITY');
+    sendJson(res, 200, { ok: true, message: 'Password reset successful. You can now log in.' });
     return true;
   }
 

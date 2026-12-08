@@ -152,6 +152,7 @@ async function renderView() {
     else if (currentView === 'feeds') await renderFeeds(container);
     else if (currentView === 'payments') await renderPaymentConfigs(container);
     else if (currentView === 'mt5') await renderMt5Config(container);
+    else if (currentView === 'email') await renderEmailConfig(container);
   } catch (err) {
     container.innerHTML = `<div class="el-card"><div class="el-card-body">Error: ${err.message}</div></div>`;
   }
@@ -1193,6 +1194,117 @@ async function renderMt5Config(container) {
       });
       $('mt5-cfg-status').textContent = '✓ Saved';
       showToast('MT5 Bridge settings saved');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+}
+
+async function renderEmailConfig(container) {
+  const data = await api('/api/admin/email-config');
+  const cfg = data.config || {};
+  const logs = data.logs || [];
+  container.innerHTML = `
+    <div style="display:grid;gap:18px;max-width:960px;">
+      <div class="el-card">
+        <div class="el-card-header">
+          <span>📧 Email &amp; Transactional Notifications (Resend / Brevo)</span>
+        </div>
+        <div class="el-card-body">
+          <p style="font-size:13px;color:#606266;margin-top:0;">
+            Automatically sends branded emails for: Account Creation, Account Frozen/Active, MT5 Login Details, Password Reset Links, KYC Verified/Rejected, and Deposit / Withdrawal / Internal Transfer Bills.
+          </p>
+          <form id="email-cfg-form" style="display:grid;gap:12px;max-width:620px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Email Provider</label>
+              <select id="eml-provider" class="el-input">
+                <option value="resend" ${cfg.provider === 'resend' ? 'selected' : ''}>Resend (api.resend.com — 3,000 free/mo)</option>
+                <option value="brevo" ${cfg.provider === 'brevo' ? 'selected' : ''}>Brevo (api.brevo.com — 300 free/day)</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">API Key</label>
+              <input id="eml-api-key" class="el-input" type="password" placeholder="re_... or xkeysib-..." value="${escapeHtml(cfg.apiKey || '')}" />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">From Email</label>
+                <input id="eml-from-email" class="el-input" type="email" value="${escapeHtml(cfg.fromEmail || 'noreply@aureliafx.com')}" required />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">From Name</label>
+                <input id="eml-from-name" class="el-input" type="text" value="${escapeHtml(cfg.fromName || 'Aurelia Fx')}" required />
+              </div>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">App Portal URL (for Reset Links)</label>
+              <input id="eml-app-url" class="el-input" type="url" value="${escapeHtml(cfg.appUrl || 'https://aureliafx.up.railway.app')}" required />
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button type="submit" class="el-btn el-btn-primary">Save Email Settings</button>
+              <input id="eml-test-to" class="el-input" type="email" placeholder="test@example.com" style="max-width:220px;" />
+              <button type="button" id="eml-test-btn" class="el-btn el-btn-small">Send Test Email</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="el-card">
+        <div class="el-card-header"><span>Recent Email Logs (${logs.length})</span></div>
+        <div class="el-card-body" style="overflow-x:auto;">
+          <table class="el-table">
+            <thead>
+              <tr><th>Time</th><th>To</th><th>Template</th><th>Subject</th><th>Status</th><th>Provider / Error</th></tr>
+            </thead>
+            <tbody>
+              ${logs.length === 0
+                ? '<tr><td colspan="6" style="text-align:center;color:#909399;">No emails logged yet</td></tr>'
+                : logs.map((l) => `
+                  <tr>
+                    <td style="white-space:nowrap;font-size:12px;">${new Date(l.created_at).toLocaleString()}</td>
+                    <td>${escapeHtml(l.to_email)}</td>
+                    <td><span class="el-tag">${escapeHtml(l.template)}</span></td>
+                    <td>${escapeHtml(l.subject)}</td>
+                    <td><span class="el-tag ${l.status === 'SENT' ? 'el-tag-success' : l.status === 'FAILED' ? 'el-tag-danger' : 'el-tag-warning'}">${escapeHtml(l.status)}</span></td>
+                    <td style="font-size:12px;max-width:240px;word-break:break-word;">${escapeHtml(l.error || l.provider || '')}</td>
+                  </tr>
+                `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('email-cfg-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/email-config', {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: $('eml-provider').value,
+          apiKey: $('eml-api-key').value.trim(),
+          fromEmail: $('eml-from-email').value.trim(),
+          fromName: $('eml-from-name').value.trim(),
+          appUrl: $('eml-app-url').value.trim()
+        })
+      });
+      showToast('Email settings saved');
+      renderEmailConfig(container);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  $('eml-test-btn').onclick = async () => {
+    const to = $('eml-test-to').value.trim();
+    try {
+      const res = await api('/api/admin/email-test', {
+        method: 'POST',
+        body: JSON.stringify({ to })
+      });
+      showToast(`Test email status: ${res.status || (res.ok ? 'SENT' : 'QUEUED')}`);
+      renderEmailConfig(container);
     } catch (err) {
       showToast(err.message, 'error');
     }

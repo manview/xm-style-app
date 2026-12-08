@@ -6,6 +6,11 @@ import {
   randMt5Password,
   getMt5Config
 } from '../db.mjs';
+import {
+  sendMt5AccountCreatedEmail,
+  sendMt5PasswordChangedEmail,
+  sendInternalTransferBillEmail
+} from '../email.mjs';
 
 const ALLOWED_LEVERAGES = [50, 100, 200, 500, 888, 1000];
 const ALLOWED_TIERS = ['Standard', 'Ultra Low', 'Shares', 'Zero'];
@@ -142,7 +147,9 @@ export async function handleAccountRoutes(
     );
 
     const row = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(id);
-    sendJson(res, 201, { account: mapTradingAccount(row), bridgeProvisioned: Boolean(bridgeRes) });
+    const mapped = mapTradingAccount(row);
+    sendMt5AccountCreatedEmail(user, mapped);
+    sendJson(res, 201, { account: mapped, bridgeProvisioned: Boolean(bridgeRes) });
     return true;
   }
 
@@ -209,7 +216,9 @@ export async function handleAccountRoutes(
     const nextPw = customPw || randMt5Password('Ax');
     db.prepare('UPDATE trading_accounts SET master_password = ? WHERE id = ?').run(nextPw, accId);
     const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
-    sendJson(res, 200, { account: mapTradingAccount(updated), masterPassword: nextPw });
+    const mapped = mapTradingAccount(updated);
+    sendMt5PasswordChangedEmail(user, mapped, 'Master Password');
+    sendJson(res, 200, { account: mapped, masterPassword: nextPw });
     return true;
   }
 
@@ -232,7 +241,9 @@ export async function handleAccountRoutes(
     const nextPw = customPw || randMt5Password('Ro');
     db.prepare('UPDATE trading_accounts SET investor_password = ? WHERE id = ?').run(nextPw, accId);
     const updated = db.prepare('SELECT * FROM trading_accounts WHERE id = ?').get(accId);
-    sendJson(res, 200, { account: mapTradingAccount(updated), investorPassword: nextPw });
+    const mapped = mapTradingAccount(updated);
+    sendMt5PasswordChangedEmail(user, mapped, 'Investor (Read-Only) Password');
+    sendJson(res, 200, { account: mapped, investorPassword: nextPw });
     return true;
   }
 
@@ -357,6 +368,12 @@ export async function handleAccountRoutes(
     }
 
     const accounts = db.prepare('SELECT * FROM trading_accounts WHERE user_id = ? ORDER BY created_at ASC').all(user.id);
+    sendInternalTransferBillEmail(user, {
+      fromLabel: `${fromAcc.tier} (#${fromAcc.account_number})`,
+      toLabel: `${toAcc.tier} (#${toAcc.account_number})`,
+      amount,
+      referenceId: `INT-${fromAcc.account_number}-${toAcc.account_number}`
+    });
     sendJson(res, 200, { ok: true, accounts: accounts.map(mapTradingAccount) });
     return true;
   }

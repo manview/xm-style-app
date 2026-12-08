@@ -381,6 +381,17 @@ function createSchema(db) {
       value TEXT DEFAULT '',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS email_logs (
+      id TEXT PRIMARY KEY,
+      to_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      template TEXT NOT NULL,
+      status TEXT NOT NULL,
+      provider TEXT DEFAULT '',
+      error TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all();
@@ -405,6 +416,12 @@ function createSchema(db) {
   }
   if (!hasCol('freeze_reason')) {
     db.exec("ALTER TABLE users ADD COLUMN freeze_reason TEXT DEFAULT ''");
+  }
+  if (!hasCol('reset_token')) {
+    db.exec("ALTER TABLE users ADD COLUMN reset_token TEXT DEFAULT ''");
+  }
+  if (!hasCol('reset_expires')) {
+    db.exec("ALTER TABLE users ADD COLUMN reset_expires TEXT DEFAULT ''");
   }
 
   const accCols = db.prepare('PRAGMA table_info(trading_accounts)').all();

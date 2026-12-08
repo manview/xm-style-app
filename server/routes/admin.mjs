@@ -19,6 +19,15 @@ import {
 } from '../markets.mjs';
 import { calculatePositionPnl, getWalletSummary } from './trading.mjs';
 import { ensurePaymentConfigs } from './funds.mjs';
+import {
+  getEmailConfig,
+  getUserByIdForEmail,
+  sendTransactionalEmail,
+  sendAccountFrozenEmail,
+  sendKycStatusEmail,
+  sendDepositBillEmail,
+  sendWithdrawalBillEmail
+} from '../email.mjs';
 
 function requireAdmin(req, res, sendJson, authenticateRequest) {
   const user = authenticateRequest(req);
@@ -317,6 +326,9 @@ export async function handleAdminRoutes(
     }
 
     const updated = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(targetId));
+    if (nextStatus !== row.status && (nextStatus === 'FROZEN' || nextStatus === 'ACTIVE')) {
+      sendAccountFrozenEmail(updated, nextStatus === 'FROZEN', nextFreezeReason);
+    }
     sendJson(res, 200, {
       user: {
         id: updated.id,
@@ -397,6 +409,9 @@ export async function handleAdminRoutes(
             : `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was approved.`,
           'FUNDS'
         );
+        const txUser = getUserByIdForEmail(txRow.user_id);
+        if (txRow.type === 'DEPOSIT') sendDepositBillEmail(txUser, txRow, 'SUCCESS', bonusAmount);
+        else if (txRow.type === 'WITHDRAWAL') sendWithdrawalBillEmail(txUser, txRow, 'SUCCESS');
       } else {
         db.prepare("UPDATE transactions SET status = 'REJECTED' WHERE id = ?").run(txId);
         if (txRow.type === 'WITHDRAWAL') {
@@ -408,6 +423,9 @@ export async function handleAdminRoutes(
           `Your ${txRow.type.toLowerCase()} of $${txRow.amount} (${txRow.method}) was rejected.`,
           'FUNDS'
         );
+        const txUser = getUserByIdForEmail(txRow.user_id);
+        if (txRow.type === 'DEPOSIT') sendDepositBillEmail(txUser, txRow, 'REJECTED', 0);
+        else if (txRow.type === 'WITHDRAWAL') sendWithdrawalBillEmail(txUser, txRow, 'REJECTED');
       }
       db.exec('COMMIT');
     } catch (err) {
@@ -459,6 +477,8 @@ export async function handleAdminRoutes(
       `Your ${doc.doc_type} document (${doc.doc_number}) has been ${nextStatus.toLowerCase()}.`,
       'KYC'
     );
+    const kycUser = getUserByIdForEmail(doc.user_id);
+    sendKycStatusEmail(kycUser, nextStatus, doc);
     sendJson(res, 200, { document: mapKycDocument(db.prepare('SELECT * FROM kyc_documents WHERE id = ?').get(docId)) });
     return true;
   }
@@ -807,6 +827,65 @@ export async function handleAdminRoutes(
         bridgeToken: pairs[3][1]
       }
     });
+    return true;
+  }
+
+  // 11. Email & SMTP Integration Settings + Logs
+  if (method === 'GET' && pathname === '/api/admin/email-config') {
+    const cfg = getEmailConfig();
+    const logs = db.prepare('SELECT * FROM email_logs ORDER BY created_at DESC LIMIT 40').all();
+    sendJson(res, 200, {
+      config: {
+        provider: cfg.provider,
+        apiKey: cfg.apiKey ? `${cfg.apiKey.slice(0, 6)}••••` : '',
+        hasApiKey: Boolean(cfg.apiKey),
+        fromEmail: cfg.fromEmail,
+        fromName: cfg.fromName,
+        appUrl: cfg.appUrl
+      },
+      logs
+    });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/email-config') {
+    const body = await readJsonBody(req);
+    const now = new Date().toISOString();
+    const pairs = [
+      ['email_provider', String(body.provider || 'resend').trim().toLowerCase()],
+      ['email_from', String(body.fromEmail || 'noreply@aureliafx.com').trim()],
+      ['email_from_name', String(body.fromName || 'Aurelia Fx').trim()],
+      ['email_app_url', String(body.appUrl || 'https://aureliafx.up.railway.app').trim()]
+    ];
+    if (body.apiKey && !String(body.apiKey).includes('••••')) {
+      pairs.push(['email_api_key', String(body.apiKey).trim()]);
+    }
+    const upsert = db.prepare(`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `);
+    for (const [k, v] of pairs) {
+      upsert.run(k, v, now);
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/email-test') {
+    const body = await readJsonBody(req);
+    const to = String(body.to || adminUser.email || '').trim();
+    if (!to || !to.includes('@')) {
+      sendJson(res, 400, { error: 'Valid recipient email required' });
+      return true;
+    }
+    const result = await sendTransactionalEmail({
+      to,
+      subject: 'Aurelia Fx — Test Email Integration',
+      template: 'ADMIN_TEST',
+      html: `<p>Hello from <strong>Aurelia Fx</strong>! Your transactional email integration is working.</p>`
+    });
+    sendJson(res, 200, result);
     return true;
   }
 

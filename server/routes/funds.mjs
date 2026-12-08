@@ -6,6 +6,7 @@ import {
   mapTransaction
 } from '../db.mjs';
 import { getWalletSummary } from './trading.mjs';
+import { sendDepositBillEmail, sendWithdrawalBillEmail } from '../email.mjs';
 
 const DEPOSIT_DETAILS_MAP = {
   USDT: {
@@ -245,6 +246,9 @@ export async function handleFundsRoutes(
     }
 
     const tx = mapTransaction(db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId));
+    if (accountType === 'live') {
+      sendDepositBillEmail(user, tx, status, 0);
+    }
     sendJson(res, 201, {
       transaction: tx,
       wallet: getWalletSummary(user.id, accountType)
@@ -305,6 +309,9 @@ export async function handleFundsRoutes(
     }
 
     const tx = mapTransaction(db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId));
+    if (accountType === 'live') {
+      sendWithdrawalBillEmail(user, tx, 'PENDING');
+    }
     sendJson(res, 201, {
       transaction: tx,
       wallet: getWalletSummary(user.id, accountType)
