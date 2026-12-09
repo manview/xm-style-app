@@ -450,8 +450,12 @@ function setHomeLoading(isLoading) {
       .join('')}</div>`;
   }
   if (isLoading) {
-    if ($('top-movers-list')) $('top-movers-list').innerHTML = renderSkeletonRowsHtml(3);
-    if ($('top-stories-list')) $('top-stories-list').innerHTML = renderSkeletonRowsHtml(3);
+    if ($('home-top-movers-grid')) {
+      $('home-top-movers-grid').innerHTML = Array.from({ length: 6 })
+        .map(() => '<div class="mover-mini-card" style="min-height:92px;justify-content:center;gap:8px;"><span class="skeleton-dark-pill" style="width:28px;height:28px;border-radius:50%;"></span><span class="skeleton-dark-pill" style="width:54px;height:12px;"></span><span class="skeleton-dark-pill" style="width:42px;height:11px;"></span></div>')
+        .join('');
+    }
+    if ($('home-top-stories-list')) $('home-top-stories-list').innerHTML = renderSkeletonRowsHtml(3);
   }
 }
 
@@ -1190,18 +1194,7 @@ function initChartIfNeeded() {
 
 async function loadCandles(symbol, tf) {
   initChartIfNeeded();
-  const chartBox = $('chart-container');
-  let skelEl = $('chart-skel-overlay');
-  if (chartBox && !skelEl) {
-    skelEl = document.createElement('div');
-    skelEl.id = 'chart-skel-overlay';
-    skelEl.style.cssText = 'position:absolute;inset:0;z-index:6;background:rgba(15,23,42,0.72);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:18px;pointer-events:none;';
-    skelEl.innerHTML = '<span class="skeleton-dark-pill" style="width:45%;height:14px;"></span><span class="skeleton-dark-pill" style="width:85%;height:110px;border-radius:12px;"></span><span class="skeleton-dark-pill" style="width:65%;height:12px;"></span>';
-    chartBox.style.position = 'relative';
-    chartBox.appendChild(skelEl);
-  } else if (skelEl) {
-    skelEl.classList.remove('hidden');
-  }
+  $('trade-chart-skeleton')?.classList.remove('hidden');
   try {
     const res = await api(`/api/candles?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}`);
     const candles = Array.isArray(res) ? res : res.candles || res.bars || [];
@@ -1214,7 +1207,7 @@ async function loadCandles(symbol, tf) {
   } catch {
     renderTradeDetails();
   } finally {
-    $('chart-skel-overlay')?.classList.add('hidden');
+    $('trade-chart-skeleton')?.classList.add('hidden');
   }
 }
 
@@ -2068,8 +2061,22 @@ async function saveSltp(e) {
 }
 
 // ==================== WALLET MODAL ====================
+function closeWalletModal(skipHistory = false) {
+  $('wallet-modal')?.classList.add('hidden');
+  delete document.documentElement.dataset.bootFunding;
+  if (!skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/funding') {
+    const target = TAB_TO_ROUTE[state.activeTab] || '/home';
+    window.history.pushState({ tab: state.activeTab }, '', target);
+    document.title = TAB_TITLES[state.activeTab] || 'Aurelia Fx';
+  }
+}
+
 function openWalletModal(tab = 'funding', opts = {}) {
   state.walletSelectedMethod = opts.method || null;
+  if (!opts.skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') !== '/funding') {
+    window.history.pushState({ modal: 'funding', tab: state.activeTab }, '', '/funding');
+  }
+  document.title = 'Aurelia Fx — Funding';
   if (tab === 'funding' || opts.screen === 'funding') {
     state.walletScreen = 'funding';
     state.walletTab = 'deposit';
@@ -2082,7 +2089,7 @@ function openWalletModal(tab = 'funding', opts = {}) {
   }
   $('wallet-modal').classList.remove('hidden');
   if ($('transactions-list')) {
-    $('transactions-list').innerHTML = renderSkeletonRowsHtml(3);
+    $('transactions-list').innerHTML = renderSkeletonRowsHtml(4);
   }
   Promise.allSettled([loadWallet(), loadTransactions(), loadDepositMethods()]).then(() => {
     updateAccountMetrics();
@@ -3750,15 +3757,41 @@ function getTabFromPath(pathname = '/') {
   return 'home';
 }
 
+function isFundingPath(pathname = '/') {
+  return String(pathname || '/').toLowerCase().replace(/\/+$/, '') === '/funding';
+}
+
 window.addEventListener('popstate', () => {
   if (!state.user) return;
+  if (isFundingPath(window.location.pathname)) {
+    openWalletModal('funding', { skipHistory: true });
+    return;
+  }
+  if (!$('wallet-modal')?.classList.contains('hidden')) {
+    closeWalletModal(true);
+  }
   const tab = getTabFromPath(window.location.pathname);
   switchTab(tab, { skipHistory: true });
 });
 
+function showTabSkeleton(tab) {
+  if (tab === 'home') {
+    setHomeLoading(true);
+  } else if (tab === 'markets') {
+    if ($('watchlist-container')) $('watchlist-container').innerHTML = renderSkeletonRowsHtml(8);
+  } else if (tab === 'trade') {
+    $('trade-chart-skeleton')?.classList.remove('hidden');
+  } else if (tab === 'portfolio') {
+    if ($('positions-list')) $('positions-list').innerHTML = renderSkeletonRowsHtml(7);
+  } else if (tab === 'more') {
+    if ($('more-content')) $('more-content').innerHTML = renderSkeletonRowsHtml(6);
+  }
+}
+
 async function switchTab(tab, opts = {}) {
   if (!TAB_TO_ROUTE[tab]) tab = 'home';
   state.activeTab = tab;
+  delete document.documentElement.dataset.bootTab;
   if (!opts.skipHistory) {
     const nextPath = TAB_TO_ROUTE[tab];
     if (window.location.pathname !== nextPath) {
@@ -3777,16 +3810,16 @@ async function switchTab(tab, opts = {}) {
     initChartIfNeeded();
     updateTradeHeader();
     updateTradePrices();
-    if ($('trade-detail-body')) $('trade-detail-body').innerHTML = renderSkeletonRowsHtml(2);
+    showTabSkeleton('trade');
     loadCandles(state.activeSymbol, state.activeTf);
   } else {
     toggleFullscreenChart(false);
     if (tab === 'markets') {
-      if ($('watchlist-list')) $('watchlist-list').innerHTML = renderSkeletonRowsHtml(6);
+      showTabSkeleton('markets');
       await loadMarkets();
       renderWatchlist();
     } else if (tab === 'portfolio') {
-      if ($('positions-list')) $('positions-list').innerHTML = renderSkeletonRowsHtml(4);
+      showTabSkeleton('portfolio');
       await loadPositions();
       renderPositionsView();
     } else if (tab === 'home') {
@@ -3799,7 +3832,7 @@ async function switchTab(tab, opts = {}) {
       renderTopStories();
     } else if (tab === 'more') {
       renderMoreGrid();
-      if ($('more-detail-panel')) $('more-detail-panel').innerHTML = renderSkeletonRowsHtml(4);
+      showTabSkeleton('more');
       await loadUserExtras();
       renderMoreContent();
     }
@@ -5302,7 +5335,7 @@ function openCreateAccountWizard(defaultType = 'live') {
     $('manage-modal')?.classList.add('hidden');
   });
   $('mt5-creds-close')?.addEventListener('click', () => $('mt5-creds-modal')?.classList.add('hidden'));
-  $('wallet-modal-close').addEventListener('click', () => $('wallet-modal').classList.add('hidden'));
+  $('wallet-modal-close').addEventListener('click', () => closeWalletModal(false));
   $('symbol-picker-close').addEventListener('click', () => $('symbol-picker-modal').classList.add('hidden'));
   $('sltp-modal-close').addEventListener('click', () => $('sltp-modal').classList.add('hidden'));
   $('sltp-form').addEventListener('submit', saveSltp);
@@ -5324,7 +5357,10 @@ function openCreateAccountWizard(defaultType = 'live') {
 
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.classList.add('hidden');
+      if (e.target === backdrop) {
+        if (backdrop.id === 'wallet-modal') closeWalletModal(false);
+        else backdrop.classList.add('hidden');
+      }
     });
   });
 }
@@ -5332,6 +5368,7 @@ function openCreateAccountWizard(defaultType = 'live') {
 async function init() {
   applyAppearance(settingsState.appearance);
   bindEvents();
+  const fundingBoot = isFundingPath(window.location.pathname);
   const initialTab = getTabFromPath(window.location.pathname);
   state.activeTab = initialTab;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
@@ -5339,11 +5376,15 @@ async function init() {
   document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === initialTab);
   });
-  document.title = TAB_TITLES[initialTab] || 'Aurelia Fx';
+  delete document.documentElement.dataset.bootTab;
+  document.title = fundingBoot ? 'Aurelia Fx — Funding' : (TAB_TITLES[initialTab] || 'Aurelia Fx');
 
   if (state.token) {
     showApp();
-    if (initialTab === 'home') setHomeLoading(true);
+    showTabSkeleton(initialTab);
+    if (fundingBoot) {
+      openWalletModal('funding', { skipHistory: true });
+    }
     try {
       const me = await api('/api/auth/me');
       state.user = me.user || me;
@@ -5355,7 +5396,7 @@ async function init() {
       await bootstrapData();
       if (initialTab !== 'home') {
         await switchTab(initialTab, { skipHistory: true });
-      } else if (window.location.pathname === '/' || window.location.pathname === '') {
+      } else if (!fundingBoot && (window.location.pathname === '/' || window.location.pathname === '')) {
         window.history.replaceState({ tab: 'home' }, '', '/home');
       }
       connectWebSocket();
