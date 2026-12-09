@@ -338,6 +338,7 @@ function setAuthMode(mode) {
     btn.classList.toggle('active', btn.dataset.authMode === mode);
   });
   $('auth-name-group').classList.toggle('hidden', mode !== 'register');
+  if ($('auth-account-name-group')) $('auth-account-name-group').classList.toggle('hidden', mode !== 'register');
   $('auth-submit').textContent = mode === 'register' ? 'Create Account' : 'Sign In';
   $('auth-error').classList.add('hidden');
 }
@@ -387,8 +388,12 @@ async function submitAuthForm(e) {
   const email = $('auth-email').value.trim();
   const password = $('auth-password').value;
   const fullName = $('auth-name').value.trim();
+  const accountName = $('auth-account-name')?.value.trim() || fullName;
   const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
-  const payload = state.authMode === 'register' ? { email, password, name: fullName } : { email, password };
+  const payload =
+    state.authMode === 'register'
+      ? { email, password, name: fullName, fullName, accountName }
+      : { email, password };
 
   try {
     const res = await api(endpoint, { method: 'POST', body: JSON.stringify(payload) });
@@ -3759,7 +3764,7 @@ function getInitials(name) {
 }
 
 function updateProfileUi() {
-  const name = state.user?.name || 'Aurelia Trader';
+  const name = state.user?.fullName || state.user?.name || 'Aurelia Trader';
   const email = state.user?.email || 'demo@xm360.app';
   const club = state.tradersClub;
   const tierIdx = Math.max(0, CLUB_TIERS.findIndex((t) => t.name === club.status));
@@ -4364,7 +4369,7 @@ function renderSettingsScreen(screen = 'main') {
       </div>
     `;
   } else if (screen === 'personal') {
-    const userName = state.user?.name || 'Aurelia Trader';
+    const userName = state.user?.fullName || state.user?.name || 'Aurelia Trader';
     const userEmail = state.user?.email || 'demo@xm360.app';
     bodyEl.innerHTML = `
       <div class="manage-settings-card">

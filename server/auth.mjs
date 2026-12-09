@@ -79,7 +79,7 @@ export function verifyToken(token) {
 export function sanitizeUser(user) {
   if (!user) return null;
   const { passwordHash, ...rest } = user;
-  return rest;
+  return { ...rest, name: rest.fullName || rest.name || 'Trader' };
 }
 
 export function authenticateRequest(req) {
@@ -105,7 +105,8 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
     const body = await readJsonBody(req);
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
-    const fullName = String(body.fullName || 'Trader').trim();
+    const fullName = String(body.fullName || body.name || 'Trader').trim().slice(0, 60) || 'Trader';
+    const accountTier = String(body.accountName || body.tier || fullName).trim().slice(0, 40) || fullName;
 
     if (!email || !email.includes('@') || password.length < 4) {
       sendJson(res, 400, { error: 'Valid email and password (min 4 chars) required' });
@@ -125,6 +126,7 @@ export async function handleAuthRoutes(req, res, { pathname, method, sendJson, r
     `).run(id, email, passwordHash, fullName, createdAt);
 
     ensureUserWallets(id);
+    db.prepare('UPDATE trading_accounts SET tier = ? WHERE user_id = ?').run(accountTier, id);
     const user = mapUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
     sendWelcomeEmail(user);
     const token = signToken({ sub: user.id, email: user.email });
