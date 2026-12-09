@@ -545,6 +545,7 @@ async function bootstrapData() {
     loadPositions(),
     loadTransactions(),
     loadUserExtras(),
+    loadResearchNews(),
   ]);
   setHomeLoading(false);
   renderWatchlist();
@@ -1051,19 +1052,23 @@ function renderTopStories() {
   bindNewsAiButtons(list, renderTopStories);
 }
 
+async function loadResearchNews() {
+  try {
+    state.newsCache = await api('/api/research/news');
+  } catch {
+    // keep curated fallback stories
+  }
+}
+
 async function openNewsDrawer() {
   const modal = $('news-drawer-modal');
   if (!modal) return;
   modal.classList.remove('hidden');
   renderNewsDrawer();
   if (!state.newsCache) {
-    try {
-      state.newsCache = await api('/api/research/news');
-      renderTopStories();
-      renderNewsDrawer();
-    } catch {
-      // keep curated fallback stories
-    }
+    await loadResearchNews();
+    renderTopStories();
+    renderNewsDrawer();
   }
 }
 

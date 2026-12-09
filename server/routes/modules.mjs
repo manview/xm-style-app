@@ -110,7 +110,114 @@ const COMPETITIONS_DATA = {
   ]
 };
 
-function getResearchNews() {
+let researchNewsCache = { data: null, fetchedAt: 0 };
+const RESEARCH_NEWS_TTL_MS = 3 * 60 * 1000;
+
+function decodeXmlEntities(str = '') {
+  return String(str)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatRelativeTime(tsMs, now = Date.now()) {
+  if (!Number.isFinite(tsMs)) return 'Today';
+  const diffSec = Math.round((now - tsMs) / 1000);
+  if (diffSec < 0) {
+    const absMin = Math.max(1, Math.round(-diffSec / 60));
+    if (absMin < 60) return `in ${absMin}m`;
+    const absHr = Math.round(absMin / 60);
+    if (absHr < 24) return `in ${absHr}h`;
+    return `in ${Math.round(absHr / 24)}d`;
+  }
+  if (diffSec < 60) return 'Just now';
+  const min = Math.floor(diffSec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}
+
+function classifyForexHeadline(text = '') {
+  const t = text.toLowerCase();
+  let symbol = 'EURUSD';
+  let category = 'FOREX';
+  if (/gold|xau|silver|xag|oil|wti|brent/.test(t)) {
+    symbol = 'XAUUSD';
+    category = 'TOP';
+  } else if (/bitcoin|btc|crypto|eth|solana|sol\b/.test(t)) {
+    symbol = 'BTCUSDT';
+    category = 'CRYPTO';
+  } else if (/s&p|nasdaq|dow|equit|stock|tech|apple|nvidia/.test(t)) {
+    symbol = 'SPX500';
+    category = 'STOCKS';
+  } else if (/usd\/jpy|yen|boj|japan/.test(t)) {
+    symbol = 'USDJPY';
+  } else if (/gbp|pound|sterling|boe|uk /.test(t)) {
+    symbol = 'GBPUSD';
+  } else if (/aud|aussie|rba/.test(t)) {
+    symbol = 'AUDUSD';
+  } else if (/eur|ecb|eurozone/.test(t)) {
+    symbol = 'EURUSD';
+  }
+  return { symbol, category };
+}
+
+function parseRssItems(xmlText, sourceLabel, limit = 10) {
+  const items = [];
+  const itemMatches = xmlText.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  const now = Date.now();
+  for (let i = 0; i < Math.min(itemMatches.length, limit); i++) {
+    const block = itemMatches[i];
+    const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
+    const descMatch = block.match(/<description>([\s\S]*?)<\/description>/i);
+    const dateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
+    const linkMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
+    const title = decodeXmlEntities(titleMatch?.[1] || '');
+    if (!title) continue;
+    const summary = decodeXmlEntities(descMatch?.[1] || '') || `${title} — live market coverage.`;
+    const pubMs = dateMatch ? Date.parse(decodeXmlEntities(dateMatch[1])) : now - i * 15 * 60000;
+    const { symbol, category } = classifyForexHeadline(`${title} ${summary}`);
+    items.push({
+      id: `ff_rss_${i}_${Math.abs(pubMs || now)}`,
+      title,
+      summary: summary.length > 220 ? `${summary.slice(0, 217)}...` : summary,
+      aiSummary: `AI Takeaway: ${summary.length > 220 ? `${summary.slice(0, 217)}...` : summary}`,
+      category,
+      symbol,
+      impact: i < 3 ? 'HIGH' : 'MEDIUM',
+      source: sourceLabel,
+      time: formatRelativeTime(pubMs, now),
+      publishedAt: new Date(Number.isFinite(pubMs) ? pubMs : now).toISOString(),
+      url: decodeXmlEntities(linkMatch?.[1] || ''),
+    });
+  }
+  return items;
+}
+
+async function fetchWithTimeout(url, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AureliaFX/1.0)' },
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return resp;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getFallbackResearchNews() {
   const now = Date.now();
   return {
     news: [
@@ -118,41 +225,23 @@ function getResearchNews() {
         id: 'news_1',
         title: 'Gold Holds Firm Near Key Psychological Zone Ahead of US Payrolls',
         summary: 'Spot XAU/USD consolidates as Treasury yields steady and traders price in upcoming Fed commentary.',
-        category: 'Metals',
+        category: 'TOP',
         symbol: 'XAUUSD',
         impact: 'HIGH',
-        source: 'Aurelia Research Desk',
+        source: 'FOREX FACTORY',
+        time: '25m ago',
         publishedAt: new Date(now - 25 * 60000).toISOString()
       },
       {
         id: 'news_2',
-        title: 'Bitcoin Spot Inflows Accelerate as Institutional Desk Volume Rises',
-        summary: 'BTCUSDT liquidity deepens around intraday support with perp funding rates remaining balanced.',
-        category: 'Crypto',
-        symbol: 'BTCUSDT',
-        impact: 'HIGH',
-        source: 'Digital Assets Wire',
-        publishedAt: new Date(now - 75 * 60000).toISOString()
-      },
-      {
-        id: 'news_3',
         title: 'EUR/USD Tests London Session Range Amid Eurozone CPI Print',
         summary: 'Core inflation readings keep ECB policy expectations anchored, limiting downside follow-through.',
-        category: 'Forex',
+        category: 'FOREX',
         symbol: 'EURUSD',
         impact: 'MEDIUM',
-        source: 'FX Macro Brief',
-        publishedAt: new Date(now - 160 * 60000).toISOString()
-      },
-      {
-        id: 'news_4',
-        title: 'Solana Ecosystem DEX Volume Hits Monthly High',
-        summary: 'SOLUSDT outperforms major altcoins on sustained spot demand and rising network throughput.',
-        category: 'Crypto',
-        symbol: 'SOLUSDT',
-        impact: 'MEDIUM',
-        source: 'Digital Assets Wire',
-        publishedAt: new Date(now - 240 * 60000).toISOString()
+        source: 'FXSTREET',
+        time: '1h ago',
+        publishedAt: new Date(now - 75 * 60000).toISOString()
       }
     ],
     calendar: [
@@ -175,29 +264,101 @@ function getResearchNews() {
         forecast: '3.25%',
         previous: '3.25%',
         actual: null
-      },
-      {
-        id: 'cal_3',
-        time: new Date(now + 300 * 60000).toISOString(),
-        currency: 'GBP',
-        event: 'UK GDP (MoM)',
-        impact: 'MEDIUM',
-        forecast: '0.2%',
-        previous: '0.1%',
-        actual: null
-      },
-      {
-        id: 'cal_4',
-        time: new Date(now - 60 * 60000).toISOString(),
-        currency: 'USD',
-        event: 'Initial Jobless Claims',
-        impact: 'MEDIUM',
-        forecast: '220K',
-        previous: '218K',
-        actual: '215K'
       }
     ]
   };
+}
+
+async function getResearchNews() {
+  const now = Date.now();
+  if (researchNewsCache.data && now - researchNewsCache.fetchedAt < RESEARCH_NEWS_TTL_MS) {
+    return researchNewsCache.data;
+  }
+
+  const fallback = getFallbackResearchNews();
+  let calendar = [];
+  let ffNewsStories = [];
+  let liveRssStories = [];
+
+  const [calResult, rssResult] = await Promise.allSettled([
+    fetchWithTimeout('https://nfs.faireconomy.media/ff_calendar_thisweek.json').then((r) => r.json()),
+    fetchWithTimeout('https://www.fxstreet.com/rss/news')
+      .then((r) => r.text())
+      .catch(() => fetchWithTimeout('https://www.investing.com/rss/news_1.rss').then((r) => r.text())),
+  ]);
+
+  if (calResult.status === 'fulfilled' && Array.isArray(calResult.value)) {
+    const rawEvents = calResult.value;
+    calendar = rawEvents.slice(0, 40).map((ev, idx) => ({
+      id: `ff_cal_${idx}`,
+      time: ev.date || new Date(now).toISOString(),
+      currency: ev.country || 'USD',
+      event: ev.title || 'Macro Release',
+      impact: String(ev.impact || 'LOW').toUpperCase(),
+      forecast: ev.forecast || '—',
+      previous: ev.previous || '—',
+      actual: ev.actual || null,
+    }));
+
+    // Promote upcoming/recent High-impact ForexFactory releases into Top Stories
+    const windowMs = 24 * 60 * 60 * 1000;
+    ffNewsStories = rawEvents
+      .filter((ev) => /high/i.test(ev.impact || '') && ev.date)
+      .map((ev, idx) => {
+        const ts = Date.parse(ev.date);
+        return { ev, ts, idx };
+      })
+      .filter(({ ts }) => Number.isFinite(ts) && Math.abs(ts - now) <= windowMs)
+      .sort((a, b) => Math.abs(a.ts - now) - Math.abs(b.ts - now))
+      .slice(0, 4)
+      .map(({ ev, ts, idx }) => {
+        const ccy = ev.country || 'USD';
+        const parts = [];
+        if (ev.forecast) parts.push(`Forecast: ${ev.forecast}`);
+        if (ev.previous) parts.push(`Previous: ${ev.previous}`);
+        if (ev.actual) parts.push(`Actual: ${ev.actual}`);
+        const detail = parts.length ? parts.join(' · ') : 'High-impact macro event';
+        return {
+          id: `ff_story_${idx}_${ts}`,
+          title: `[${ccy}] ${ev.title} (${detail})`,
+          summary: `ForexFactory High-Impact ${ccy} release — ${detail}. Expect elevated volatility on ${ccy} pairs.`,
+          aiSummary: `AI Takeaway: ForexFactory High-Impact ${ccy} event (${detail}). Watch spreads and breakout levels around release time.`,
+          category: 'FOREX',
+          symbol: ccy === 'USD' ? 'EURUSD' : `${ccy}USD`,
+          impact: 'HIGH',
+          source: 'FOREX FACTORY',
+          time: formatRelativeTime(ts, now),
+          publishedAt: new Date(ts).toISOString(),
+        };
+      });
+  }
+
+  if (rssResult.status === 'fulfilled' && typeof rssResult.value === 'string') {
+    const label = rssResult.value.includes('FXStreet') ? 'FXSTREET' : 'INVESTING';
+    liveRssStories = parseRssItems(rssResult.value, label, 12);
+  }
+
+  // Interleave ForexFactory high-impact alerts with live Forex RSS headlines
+  const mergedNews = [];
+  const maxLen = Math.max(liveRssStories.length, ffNewsStories.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (liveRssStories[i]) mergedNews.push(liveRssStories[i]);
+    if (ffNewsStories[i]) mergedNews.push(ffNewsStories[i]);
+  }
+
+  const payload = {
+    news: mergedNews.length ? mergedNews : fallback.news,
+    calendar: calendar.length ? calendar : fallback.calendar,
+    sources: {
+      forexFactoryCalendar: calendar.length > 0,
+      liveForexRss: liveRssStories.length > 0,
+    },
+  };
+
+  if (mergedNews.length || calendar.length) {
+    researchNewsCache = { data: payload, fetchedAt: now };
+  }
+  return payload;
 }
 
 function computeRsi(closes, period = 14) {
@@ -402,7 +563,7 @@ export async function handleModuleRoutes(
   }
 
   if (method === 'GET' && pathname === '/api/research/news') {
-    sendJson(res, 200, getResearchNews());
+    sendJson(res, 200, await getResearchNews());
     return true;
   }
 
