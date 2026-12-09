@@ -363,6 +363,12 @@ async function handleAuthSuccess(res) {
   showApp();
   updateProfileUi();
   await bootstrapData();
+  const initialTab = getTabFromPath(window.location.pathname);
+  if (initialTab && initialTab !== 'home') {
+    await switchTab(initialTab, { skipHistory: true });
+  } else if (window.location.pathname === '/' || window.location.pathname === '') {
+    window.history.replaceState({ tab: 'home' }, '', '/home');
+  }
   connectWebSocket();
 }
 
@@ -3718,8 +3724,48 @@ async function sendAiQuery(question) {
 }
 
 // ==================== NAVIGATION & MODALS ====================
-async function switchTab(tab) {
+const TAB_TO_ROUTE = {
+  home: '/home',
+  markets: '/market',
+  trade: '/trade',
+  portfolio: '/portfolio',
+  more: '/more',
+};
+
+const TAB_TITLES = {
+  home: 'Aurelia Fx — Home',
+  markets: 'Aurelia Fx — Markets',
+  trade: 'Aurelia Fx — Trade',
+  portfolio: 'Aurelia Fx — Portfolio',
+  more: 'Aurelia Fx — More',
+};
+
+function getTabFromPath(pathname = '/') {
+  const clean = String(pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/' || clean === '/home') return 'home';
+  if (clean === '/market' || clean === '/markets') return 'markets';
+  if (clean === '/trade') return 'trade';
+  if (clean === '/portfolio' || clean === '/profilo' || clean === '/profile') return 'portfolio';
+  if (clean === '/more') return 'more';
+  return 'home';
+}
+
+window.addEventListener('popstate', () => {
+  if (!state.user) return;
+  const tab = getTabFromPath(window.location.pathname);
+  switchTab(tab, { skipHistory: true });
+});
+
+async function switchTab(tab, opts = {}) {
+  if (!TAB_TO_ROUTE[tab]) tab = 'home';
   state.activeTab = tab;
+  if (!opts.skipHistory) {
+    const nextPath = TAB_TO_ROUTE[tab];
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ tab }, '', nextPath);
+    }
+  }
+  document.title = TAB_TITLES[tab] || 'Aurelia Fx';
   trackEvent('tab_view', { tab });
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${tab}`).classList.add('active');
