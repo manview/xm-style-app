@@ -370,6 +370,22 @@ async function openUserDetail(container, userId) {
             <label style="font-size:12px;color:#606266;">Freeze Reason (shown to user when FROZEN)</label>
             <input id="edit-freeze-reason" class="el-input" style="width:100%" value="${u.freezeReason || ''}" placeholder="e.g. Suspicious activity / KYC verification required" />
           </div>
+          ${(data.tradingAccounts && data.tradingAccounts.length) ? `
+            <div style="grid-column:1 / -1;border-top:1px solid #ebeef5;padding-top:12px;margin-top:4px;">
+              <label style="font-size:12px;color:#606266;font-weight:600;display:block;margin-bottom:8px;">Trading Account Names (e.g. Ultra Low, Standard, VIP)</label>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                ${data.tradingAccounts.map((a) => `
+                  <div style="background:#f8fafc;border:1px solid #e4e7ed;border-radius:8px;padding:8px 10px;">
+                    <div style="font-size:11px;color:#606266;margin-bottom:4px;display:flex;justify-content:space-between;">
+                      <strong>${String(a.accountType || '').toUpperCase()} #${a.accountNumber}</strong>
+                      <span>${a.isActive ? 'Active' : ''}</span>
+                    </div>
+                    <input class="el-input edit-acc-tier" data-acc-id="${a.id}" style="width:100%" value="${a.tier || ''}" placeholder="Ultra Low" />
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button id="save-user-edit" class="el-btn el-btn-primary">Save All User Changes</button>
@@ -455,11 +471,16 @@ async function openUserDetail(container, userId) {
     };
     const newPw = $('edit-password').value.trim();
     if (newPw) payload.newPassword = newPw;
+    const accUpdates = Array.from(container.querySelectorAll('.edit-acc-tier')).map((inp) => ({
+      id: inp.dataset.accId,
+      tier: inp.value.trim(),
+    })).filter((x) => x.id && x.tier);
+    if (accUpdates.length) payload.tradingAccountUpdates = accUpdates;
     await api(`/api/admin/users/${u.id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload)
     });
-    showToast('User Email, Password, Profile & Balances saved!');
+    showToast('User Email, Password, Account Names & Balances saved!');
     openUserDetail(container, u.id);
   };
   container.querySelectorAll('[data-u-close]').forEach((b) => {

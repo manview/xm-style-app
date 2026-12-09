@@ -166,6 +166,19 @@ export async function handleAdminRoutes(
     const kycDocs = db
       .prepare('SELECT * FROM kyc_documents WHERE user_id = ? ORDER BY created_at DESC')
       .all(u.id);
+    const tradingAccounts = db
+      .prepare('SELECT id, account_number, account_type, platform, tier, leverage, balance, is_active FROM trading_accounts WHERE user_id = ? ORDER BY account_type DESC, is_active DESC, created_at ASC')
+      .all(u.id)
+      .map((a) => ({
+        id: a.id,
+        accountNumber: a.account_number,
+        accountType: a.account_type,
+        platform: a.platform || 'MT5',
+        tier: a.tier || 'Ultra Low',
+        leverage: a.leverage,
+        balance: Number(a.balance || 0),
+        isActive: Boolean(a.is_active),
+      }));
 
     sendJson(res, 200, {
       user: {
@@ -182,6 +195,7 @@ export async function handleAdminRoutes(
         createdAt: u.createdAt
       },
       wallets: { demo, live },
+      tradingAccounts,
       positions,
       transactions,
       kycDocs
@@ -309,6 +323,16 @@ export async function handleAdminRoutes(
     }
     if (body.setDemoBalance !== undefined && Number.isFinite(Number(body.setDemoBalance))) {
       setExactBalance('demo', body.setDemoBalance);
+    }
+
+    if (Array.isArray(body.tradingAccountUpdates)) {
+      const updateAccStmt = db.prepare('UPDATE trading_accounts SET tier = ? WHERE id = ? AND user_id = ?');
+      for (const accUpd of body.tradingAccountUpdates) {
+        if (!accUpd || !accUpd.id) continue;
+        const nextTier = String(accUpd.tier || '').trim().slice(0, 40);
+        if (!nextTier) continue;
+        updateAccStmt.run(nextTier, String(accUpd.id), targetId);
+      }
     }
 
     if (body.adjustLiveBalance !== undefined && Number.isFinite(Number(body.adjustLiveBalance))) {
