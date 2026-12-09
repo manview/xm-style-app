@@ -33,8 +33,8 @@
   <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/Poppins-SemiBold.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/Poppins-Bold.woff2" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
-  <script>try{var p=(location.pathname||'/').toLowerCase().replace(/\/+$/,'')||'/';var bt=(p==='/market'||p==='/markets')?'markets':(p==='/trade')?'trade':(p==='/portfolio'||p==='/profilo'||p==='/profile')?'portfolio':(p==='/more')?'more':'home';document.documentElement.dataset.bootTab=bt;if(p==='/funding')document.documentElement.dataset.bootFunding='1';if(localStorage.getItem('xm_token'))document.documentElement.classList.add('auth-booting');}catch(e){}</script>
-  <style>html.auth-booting #auth-screen{display:none!important}html.auth-booting #app-shell{display:block!important}html.auth-booting #hero-skeleton{display:block!important}html.auth-booting #hero-live-content{display:none!important}html[data-boot-tab="markets"] #view-home,html[data-boot-tab="trade"] #view-home,html[data-boot-tab="portfolio"] #view-home,html[data-boot-tab="more"] #view-home{display:none!important}html[data-boot-tab="markets"] #view-markets,html[data-boot-tab="trade"] #view-trade,html[data-boot-tab="portfolio"] #view-portfolio,html[data-boot-tab="more"] #view-more{display:block!important}.trade-chart-skeleton{position:absolute;inset:0;z-index:8;background:linear-gradient(180deg,rgba(15,23,42,0.92),rgba(15,23,42,0.98));display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;pointer-events:none}</style>
+  <script>try{var p=(location.pathname||'/').toLowerCase().replace(/\/+$/,'')||'/';var bt=(p==='/market'||p==='/markets')?'markets':(p==='/trade')?'trade':(p==='/portfolio'||p==='/profilo'||p==='/profile')?'portfolio':(p==='/more')?'more':'home';document.documentElement.dataset.bootTab=bt;var bm=(p==='/funding')?'funding':(p==='/manage')?'manage':(p==='/news')?'news':'';if(bm)document.documentElement.dataset.bootModal=bm;if(localStorage.getItem('xm_token'))document.documentElement.classList.add('auth-booting');}catch(e){}</script>
+  <style>html.auth-booting #auth-screen{display:none!important}html.auth-booting #app-shell{display:block!important}html.auth-booting #hero-skeleton{display:block!important}html.auth-booting #hero-live-content{display:none!important}html[data-boot-tab="markets"] #view-home,html[data-boot-tab="trade"] #view-home,html[data-boot-tab="portfolio"] #view-home,html[data-boot-tab="more"] #view-home{display:none!important}html[data-boot-tab="markets"] #view-markets,html[data-boot-tab="trade"] #view-trade,html[data-boot-tab="portfolio"] #view-portfolio,html[data-boot-tab="more"] #view-more{display:block!important}html.auth-booting[data-boot-modal="funding"] #wallet-modal,html.auth-booting[data-boot-modal="manage"] #manage-modal,html.auth-booting[data-boot-modal="news"] #news-drawer-modal{display:flex!important}.trade-chart-skeleton{position:absolute;inset:0;z-index:8;background:linear-gradient(180deg,rgba(15,23,42,0.92),rgba(15,23,42,0.98));display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;pointer-events:none}</style>
   <script src="./vendor/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -762,8 +762,8 @@
 
   <!-- ==================== MODALS ==================== -->
   <!-- Wallet / Funding Modal -->
-  <div id="wallet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-sheet modal-tall modal-fullscreen-mobile">
+  <div id="wallet-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-fullscreen">
       <div class="modal-header wallet-nav-header">
         <div class="wallet-nav-left">
           <button id="wallet-back-btn" class="icon-circle-btn hidden" type="button" aria-label="Back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></button>
@@ -1286,8 +1286,8 @@
   </div>
 
   <!-- News Drawer Modal -->
-  <div id="news-drawer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-sheet modal-news-drawer">
+  <div id="news-drawer-modal" class="modal-backdrop modal-backdrop-full hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-fullscreen modal-news-drawer">
       <div class="modal-header">
         <div>
           <h3>Market News</h3>

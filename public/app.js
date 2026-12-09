@@ -1075,11 +1075,30 @@ async function loadResearchNews() {
   }
 }
 
-async function openNewsDrawer() {
+function closeNewsDrawer(skipHistory = false) {
+  $('news-drawer-modal')?.classList.add('hidden');
+  delete document.documentElement.dataset.bootModal;
+  if (!skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/news') {
+    const target = TAB_TO_ROUTE[state.activeTab] || '/home';
+    window.history.pushState({ tab: state.activeTab }, '', target);
+    document.title = TAB_TITLES[state.activeTab] || 'Aurelia Fx';
+  }
+}
+
+async function openNewsDrawer(opts = {}) {
   const modal = $('news-drawer-modal');
   if (!modal) return;
+  if (!opts?.skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') !== '/news') {
+    window.history.pushState({ modal: 'news', tab: state.activeTab }, '', '/news');
+  }
+  document.title = 'Aurelia Fx — News';
   modal.classList.remove('hidden');
-  renderNewsDrawer();
+  const list = $('news-drawer-list');
+  if (!state.newsCache && list) {
+    list.innerHTML = renderSkeletonRowsHtml(6);
+  } else {
+    renderNewsDrawer();
+  }
   if (!state.newsCache) {
     await loadResearchNews();
     renderTopStories();
@@ -2711,7 +2730,21 @@ async function submitWalletAction(e) {
 }
 
 // ==================== MANAGE MODAL ====================
-function openManageModal() {
+function closeManageModal(skipHistory = false) {
+  $('manage-modal')?.classList.add('hidden');
+  delete document.documentElement.dataset.bootModal;
+  if (!skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/manage') {
+    const target = TAB_TO_ROUTE[state.activeTab] || '/home';
+    window.history.pushState({ tab: state.activeTab }, '', target);
+    document.title = TAB_TITLES[state.activeTab] || 'Aurelia Fx';
+  }
+}
+
+function openManageModal(opts = {}) {
+  if (!opts?.skipHistory && window.location.pathname.toLowerCase().replace(/\/+$/, '') !== '/manage') {
+    window.history.pushState({ modal: 'manage', tab: state.activeTab }, '', '/manage');
+  }
+  document.title = 'Aurelia Fx — Manage';
   $('manage-demo-balance-form')?.classList.add('hidden');
   renderManageModal();
   $('manage-modal').classList.remove('hidden');
@@ -3757,19 +3790,32 @@ function getTabFromPath(pathname = '/') {
   return 'home';
 }
 
-function isFundingPath(pathname = '/') {
-  return String(pathname || '/').toLowerCase().replace(/\/+$/, '') === '/funding';
+function getModalFromPath(pathname = '/') {
+  const clean = String(pathname || '/').toLowerCase().replace(/\/+$/, '');
+  if (clean === '/funding') return 'funding';
+  if (clean === '/manage') return 'manage';
+  if (clean === '/news') return 'news';
+  return null;
 }
 
 window.addEventListener('popstate', () => {
   if (!state.user) return;
-  if (isFundingPath(window.location.pathname)) {
+  const modal = getModalFromPath(window.location.pathname);
+  if (modal === 'funding') {
     openWalletModal('funding', { skipHistory: true });
     return;
   }
-  if (!$('wallet-modal')?.classList.contains('hidden')) {
-    closeWalletModal(true);
+  if (modal === 'manage') {
+    openManageModal({ skipHistory: true });
+    return;
   }
+  if (modal === 'news') {
+    openNewsDrawer({ skipHistory: true });
+    return;
+  }
+  if (!$('wallet-modal')?.classList.contains('hidden')) closeWalletModal(true);
+  if (!$('manage-modal')?.classList.contains('hidden')) closeManageModal(true);
+  if (!$('news-drawer-modal')?.classList.contains('hidden')) closeNewsDrawer(true);
   const tab = getTabFromPath(window.location.pathname);
   switchTab(tab, { skipHistory: true });
 });
@@ -5283,7 +5329,7 @@ function openCreateAccountWizard(defaultType = 'live') {
   });
 
   // Manage modal controls
-  $('manage-modal-close')?.addEventListener('click', () => $('manage-modal').classList.add('hidden'));
+  $('manage-modal-close')?.addEventListener('click', () => closeManageModal(false));
   $('manage-acct-switcher')?.addEventListener('click', openAccountSheetModal);
   $('manage-copy-id')?.addEventListener('click', async () => {
     const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
@@ -5316,9 +5362,9 @@ function openCreateAccountWizard(defaultType = 'live') {
       renderTopMovers();
     });
   });
-  $('home-news-see-all').addEventListener('click', openNewsDrawer);
-  $('home-keep-reading-btn').addEventListener('click', openNewsDrawer);
-  $('news-drawer-close').addEventListener('click', () => $('news-drawer-modal').classList.add('hidden'));
+  $('home-news-see-all').addEventListener('click', () => openNewsDrawer());
+  $('home-keep-reading-btn').addEventListener('click', () => openNewsDrawer());
+  $('news-drawer-close').addEventListener('click', () => closeNewsDrawer(false));
   document.querySelectorAll('#news-drawer-pills .pill-white').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.newsFilter = btn.dataset.newsCat;
@@ -5359,6 +5405,8 @@ function openCreateAccountWizard(defaultType = 'live') {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
         if (backdrop.id === 'wallet-modal') closeWalletModal(false);
+        else if (backdrop.id === 'manage-modal') closeManageModal(false);
+        else if (backdrop.id === 'news-drawer-modal') closeNewsDrawer(false);
         else backdrop.classList.add('hidden');
       }
     });
@@ -5368,7 +5416,7 @@ function openCreateAccountWizard(defaultType = 'live') {
 async function init() {
   applyAppearance(settingsState.appearance);
   bindEvents();
-  const fundingBoot = isFundingPath(window.location.pathname);
+  const bootModal = getModalFromPath(window.location.pathname);
   const initialTab = getTabFromPath(window.location.pathname);
   state.activeTab = initialTab;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
@@ -5377,14 +5425,17 @@ async function init() {
     btn.classList.toggle('active', btn.dataset.tab === initialTab);
   });
   delete document.documentElement.dataset.bootTab;
-  document.title = fundingBoot ? 'Aurelia Fx — Funding' : (TAB_TITLES[initialTab] || 'Aurelia Fx');
+  delete document.documentElement.dataset.bootModal;
+  document.title = bootModal
+    ? `Aurelia Fx — ${bootModal.charAt(0).toUpperCase() + bootModal.slice(1)}`
+    : (TAB_TITLES[initialTab] || 'Aurelia Fx');
 
   if (state.token) {
     showApp();
     showTabSkeleton(initialTab);
-    if (fundingBoot) {
-      openWalletModal('funding', { skipHistory: true });
-    }
+    if (bootModal === 'funding') openWalletModal('funding', { skipHistory: true });
+    else if (bootModal === 'manage') openManageModal({ skipHistory: true });
+    else if (bootModal === 'news') openNewsDrawer({ skipHistory: true });
     try {
       const me = await api('/api/auth/me');
       state.user = me.user || me;
@@ -5396,7 +5447,7 @@ async function init() {
       await bootstrapData();
       if (initialTab !== 'home') {
         await switchTab(initialTab, { skipHistory: true });
-      } else if (!fundingBoot && (window.location.pathname === '/' || window.location.pathname === '')) {
+      } else if (!bootModal && (window.location.pathname === '/' || window.location.pathname === '')) {
         window.history.replaceState({ tab: 'home' }, '', '/home');
       }
       connectWebSocket();
