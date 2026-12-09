@@ -968,7 +968,7 @@ function renderTopMovers() {
       pct: getChangeInfo(m.symbol).pct,
     }))
     .sort((a, b) => (state.topMoversTab === 'losers' ? a.pct - b.pct : b.pct - a.pct))
-    .slice(0, 3);
+    .slice(0, 6);
 
   grid.innerHTML = ranked
     .map((item) => {
