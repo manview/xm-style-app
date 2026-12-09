@@ -5332,9 +5332,18 @@ function openCreateAccountWizard(defaultType = 'live') {
 async function init() {
   applyAppearance(settingsState.appearance);
   bindEvents();
+  const initialTab = getTabFromPath(window.location.pathname);
+  state.activeTab = initialTab;
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $(`view-${initialTab}`)?.classList.add('active');
+  document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === initialTab);
+  });
+  document.title = TAB_TITLES[initialTab] || 'Aurelia Fx';
+
   if (state.token) {
     showApp();
-    setHomeLoading(true);
+    if (initialTab === 'home') setHomeLoading(true);
     try {
       const me = await api('/api/auth/me');
       state.user = me.user || me;
@@ -5344,6 +5353,11 @@ async function init() {
       }
       updateProfileUi();
       await bootstrapData();
+      if (initialTab !== 'home') {
+        await switchTab(initialTab, { skipHistory: true });
+      } else if (window.location.pathname === '/' || window.location.pathname === '') {
+        window.history.replaceState({ tab: 'home' }, '', '/home');
+      }
       connectWebSocket();
       return;
     } catch (err) {
