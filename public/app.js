@@ -740,7 +740,7 @@ async function activateTradingAccount(accId) {
         state.accountMeta[mode].investorPassword = acc.investorPassword || '';
       }
     }
-    await Promise.all([loadWallet(), loadPositions(), loadOrders(), loadTransactions()]);
+    await Promise.all([loadWallet(), loadPositions(), loadTransactions()]);
     const acctRes = await api('/api/accounts').catch(() => null);
     if (acctRes?.accounts) state.accountsList = acctRes.accounts;
     applyAccountModeUI();
@@ -1256,7 +1256,8 @@ function openOrderTicketModal(side = 'BUY') {
   const unitLabel = sym.includes('XAU') ? 'Troy Ounce(s)' : sym.includes('XAG') ? 'Ounce(s)' : 'Unit(s)';
   const meta = state.accountMeta[state.accountMode] || state.accountMeta.demo;
   const leverage = parseInt(String(meta.leverage || '500'), 10) || 500;
-  const freeMargin = Number(state.wallet?.freeMargin ?? state.wallet?.balance ?? 0);
+  const activeWallet = getActiveWallet();
+  const freeMargin = Number(activeWallet.freeMargin ?? activeWallet.balance ?? 0);
 
   const curPrice = side === 'SELL' ? Number(tick.bid || tick.price || 0) : Number(tick.ask || tick.price || 0);
   let sizeMode = 'lots'; // 'lots' | 'qty'
@@ -1490,7 +1491,7 @@ function openOrderTicketModal(side = 'BUY') {
             : `${side} ${lots.toFixed(2)} ${sym} executed`,
           'success'
         );
-        await Promise.all([loadPositions(), loadOrders(), loadWallet()]);
+        await Promise.all([loadPositions(), loadWallet()]);
         updateAccountMetrics();
         renderHomePortfolioPreview();
         renderPositionsView();
@@ -3329,7 +3330,7 @@ async function openManageSubScreen(screenKey) {
     });
   } else if (screenKey === 'tx-history') {
     const modeLabel = state.accountMode === 'live' ? 'Real' : 'Demo';
-    const balanceVal = Number(state.wallet?.balance ?? 0).toFixed(2);
+    const balanceVal = Number(getActiveWallet()?.balance ?? 0).toFixed(2);
     let activeCat = 'DEPOSIT';
     let activeRange = 'Today';
     let searchTerm = '';

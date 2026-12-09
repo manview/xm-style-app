@@ -306,12 +306,13 @@ export async function handleTradingRoutes(
       sendJson(res, 400, { error: 'Lots must be > 0' });
       return true;
     }
-    if (orderType !== 'MARKET' && orderType !== 'LIMIT') {
-      sendJson(res, 400, { error: 'orderType must be MARKET or LIMIT' });
+    if (!['MARKET', 'LIMIT', 'STOP'].includes(orderType)) {
+      sendJson(res, 400, { error: 'orderType must be MARKET, LIMIT, or STOP' });
       return true;
     }
-    if (orderType === 'LIMIT' && (!Number.isFinite(limitPrice) || limitPrice <= 0)) {
-      sendJson(res, 400, { error: 'Valid limitPrice required for LIMIT order' });
+    const isPendingOrder = orderType === 'LIMIT' || orderType === 'STOP';
+    if (isPendingOrder && (!Number.isFinite(limitPrice) || limitPrice <= 0)) {
+      sendJson(res, 400, { error: 'Valid limitPrice required for pending order' });
       return true;
     }
 
@@ -330,7 +331,7 @@ export async function handleTradingRoutes(
 
     const nowIso = new Date().toISOString();
     const orderId = uid('ord');
-    const cleanLimit = orderType === 'LIMIT' ? roundPrice(limitPrice, cfg.digits) : null;
+    const cleanLimit = isPendingOrder ? roundPrice(limitPrice, cfg.digits) : null;
     const cleanSl = sl && Number.isFinite(sl) ? roundPrice(sl, cfg.digits) : null;
     const cleanTp = tp && Number.isFinite(tp) ? roundPrice(tp, cfg.digits) : null;
     const status = orderType === 'MARKET' ? 'FILLED' : 'PENDING';
