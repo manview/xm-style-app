@@ -119,11 +119,28 @@ export async function handleFundsRoutes(
   const subPath = prefixMatch[1];
   const db = getDb();
 
+  if (method === 'GET' && subPath === '/deposit-methods') {
+    ensurePaymentConfigs(db);
+    const rows = db
+      .prepare('SELECT method_key, title, type, network, min_deposit, fx_rate, note FROM payment_configs WHERE enabled = 1 ORDER BY method_key ASC')
+      .all()
+      .map((r) => ({
+        id: r.method_key,
+        name: r.title || r.method_key,
+        sub: r.network || r.type || 'Instant Deposit',
+        type: r.type,
+        minDeposit: r.min_deposit,
+        fxRate: r.fx_rate,
+      }));
+    sendJson(res, 200, { methods: rows });
+    return true;
+  }
+
   if (method === 'GET' && subPath === '/deposit-details') {
     ensurePaymentConfigs(db);
     const m = String(urlObj.searchParams.get('method') || 'USDT').trim();
     const row =
-      db.prepare('SELECT * FROM payment_configs WHERE method_key = ? AND enabled = 1').get(m) ||
+      db.prepare('SELECT * FROM payment_configs WHERE LOWER(method_key) = LOWER(?) AND enabled = 1').get(m) ||
       db.prepare('SELECT * FROM payment_configs WHERE enabled = 1 LIMIT 1').get();
     if (row) {
       const base = DEPOSIT_DETAILS_MAP[row.method_key] || {};

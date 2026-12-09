@@ -780,14 +780,15 @@ export async function handleAdminRoutes(
     const enabled = body.enabled === false || body.enabled === 0 ? 0 : 1;
     const now = new Date().toISOString();
 
-    const existing = db.prepare('SELECT id FROM payment_configs WHERE method_key = ?').get(methodKey);
+    const existing = db.prepare('SELECT id, method_key, gateway_secret FROM payment_configs WHERE LOWER(method_key) = LOWER(?)').get(methodKey);
     if (existing) {
+      const nextSecret = gatewaySecret !== null ? gatewaySecret : existing.gateway_secret;
       db.prepare(`
         UPDATE payment_configs
         SET title = ?, type = ?, network = ?, address = ?, account_name = ?, ifsc = ?, min_deposit = ?,
             fx_rate = ?, gateway_key = ?, gateway_secret = ?, note = ?, enabled = ?, updated_at = ?
         WHERE id = ?
-      `).run(title, type, network, address, accountName, ifsc, minDeposit, fxRate, gatewayKey, gatewaySecret, note, enabled, now, existing.id);
+      `).run(title, type, network, address, accountName, ifsc, minDeposit, fxRate, gatewayKey, nextSecret, note, enabled, now, existing.id);
     } else {
       db.prepare(`
         INSERT INTO payment_configs (
@@ -797,7 +798,7 @@ export async function handleAdminRoutes(
       `).run(uid('pay'), methodKey, title, type, network, address, accountName, ifsc, minDeposit, fxRate, gatewayKey, gatewaySecret, note, enabled, now);
     }
 
-    const row = db.prepare('SELECT * FROM payment_configs WHERE method_key = ?').get(methodKey);
+    const row = db.prepare('SELECT * FROM payment_configs WHERE LOWER(method_key) = LOWER(?)').get(methodKey);
     sendJson(res, 201, { config: row });
     return true;
   }

@@ -2078,9 +2078,10 @@ function openWalletModal(tab = 'funding', opts = {}) {
   if ($('transactions-list')) {
     $('transactions-list').innerHTML = renderSkeletonRowsHtml(3);
   }
-  Promise.allSettled([loadWallet(), loadTransactions()]).then(() => {
+  Promise.allSettled([loadWallet(), loadTransactions(), loadDepositMethods()]).then(() => {
     updateAccountMetrics();
     renderWalletView();
+    if (state.walletScreen === 'methods') renderWalletMethodsGrid();
   });
   if (opts.scrollToHistory) {
     setTimeout(() => {
@@ -2198,11 +2199,44 @@ function renderMethodCard(m) {
   `;
 }
 
+function getDepositMethodIcon(id = '', type = '') {
+  const k = String(id).toLowerCase();
+  const t = String(type).toUpperCase();
+  if (k.includes('binance')) return PM_ICONS.binance;
+  if (k.includes('usdt')) return PM_ICONS.usdt;
+  if (k.includes('upi') || t === 'UPI') return PM_ICONS.upi;
+  if (k.includes('imps')) return PM_ICONS.imps;
+  if (k.includes('bank') || t === 'BANK') return PM_ICONS.bank;
+  return PM_ICONS.crypto;
+}
+
+async function loadDepositMethods() {
+  try {
+    const res = await api('/api/funds/v1/deposit-methods');
+    if (Array.isArray(res?.methods) && res.methods.length) {
+      state.depositMethods = res.methods.map((m) => ({
+        id: m.id,
+        name: m.name || m.id,
+        sub: m.sub || 'Instant Deposit',
+        icon: getDepositMethodIcon(m.id, m.type),
+      }));
+    }
+  } catch {
+    // keep DEPOSIT_METHODS fallback
+  }
+}
+
+function getActiveDepositMethods() {
+  return Array.isArray(state.depositMethods) && state.depositMethods.length
+    ? state.depositMethods
+    : DEPOSIT_METHODS;
+}
+
 function renderWalletMethodsGrid() {
   const host = $('wallet-methods-view');
   if (!host) return;
   if (state.walletTab === 'deposit') {
-    host.innerHTML = `<div class="wallet-methods-grid">${DEPOSIT_METHODS.map(renderMethodCard).join('')}</div>`;
+    host.innerHTML = `<div class="wallet-methods-grid">${getActiveDepositMethods().map(renderMethodCard).join('')}</div>`;
   } else if (state.walletTab === 'withdraw') {
     host.innerHTML = `
       <div class="wallet-methods-section-title">SAVED METHODS</div>
@@ -2225,7 +2259,7 @@ function renderWalletMethodsGrid() {
 }
 
 function getWalletMethodMeta(methodId) {
-  const all = [...DEPOSIT_METHODS, ...WITHDRAWAL_METHODS.saved, ...WITHDRAWAL_METHODS.disabled];
+  const all = [...getActiveDepositMethods(), ...DEPOSIT_METHODS, ...WITHDRAWAL_METHODS.saved, ...WITHDRAWAL_METHODS.disabled];
   return all.find((m) => m.id === methodId) || { id: methodId, name: methodId, sub: 'Payment Method', icon: '💳' };
 }
 
@@ -2382,11 +2416,6 @@ async function loadDepositDetails(methodOverride) {
   const card = $('deposit-details-card');
   if (!card) return;
   const method = methodOverride || state.walletSelectedMethod || $('wallet-method')?.value || 'USDT';
-
-  if (state.depositDetailsMethod === method && state.depositDetails) {
-    renderDepositDetailsCard(state.depositDetails);
-    return;
-  }
 
   const reqId = ++state.depositDetailsReqId;
   card.innerHTML = '<div class="deposit-details-loading">Loading deposit details...</div>';
